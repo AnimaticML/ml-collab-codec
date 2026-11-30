@@ -631,6 +631,57 @@ function emptyRepeatScope() {
   assert.equal(authority.getTable().get("empty").props.scope, "form");
 }
 
+function conditionalDefaults() {
+  const template = definition("variants", [
+    field("kind", "kind", { ...string, enum: ["short", "full"], default: "full" }),
+    field(
+      "detail",
+      "detail",
+      { ...string, default: "preset" },
+      {
+        when: { path: "kind", equals: "full" },
+      },
+    ),
+  ]);
+  const chained = definition("chained", [
+    ...template.content,
+    field(
+      "notes",
+      "notes",
+      { ...string, default: "generated" },
+      {
+        when: { path: "detail", equals: "preset" },
+      },
+    ),
+  ]);
+  const short = table(doc([chained, occurrence("answer", "chained", { kind: "short" })]));
+  const validate = compositionValidator();
+  assert.equal(validate(short, [], short), null);
+  assert.deepEqual(projectComposition(short, "answer")[0].values, { kind: "short" });
+  for (const [raw, expected, excluded] of [
+    [{ kind: "short" }, { kind: "short" }, false],
+    [{ kind: "short", detail: null }, { kind: "short" }, false],
+    [{ kind: "short", detail: "preset" }, undefined, true],
+    [{ kind: "short", detail: "" }, undefined, true],
+    [{ kind: "full" }, { kind: "full", detail: "preset" }, false],
+    [{ kind: "full", detail: "custom" }, { kind: "full", detail: "custom" }, false],
+    [{}, { kind: "full", detail: "preset" }, false],
+  ]) {
+    const native = table(doc([template, occurrence("answer", "variants", raw)]));
+    const diagnostic = validate(native, [], native);
+    if (excluded) {
+      const reason = /value "detail" is excluded by the selected variant/;
+      assert.match(diagnostic, reason);
+      assert.throws(() => projectComposition(native, "answer"), reason);
+    } else {
+      assert.equal(diagnostic, null);
+      const [answer] = projectComposition(native, "answer");
+      assert.deepEqual(answer.values, expected);
+      assert.equal(answer.bindings.find(({ path }) => path === "detail").value, expected.detail);
+    }
+  }
+}
+
 function renameDefaults() {
   const contract = {
     ...object({
@@ -744,6 +795,7 @@ const cases = {
   renameOwnership,
   conditionalRequirements,
   emptyRepeatScope,
+  conditionalDefaults,
   renameDefaults,
   unusedBindings,
 };

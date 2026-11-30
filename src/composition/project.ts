@@ -1,3 +1,4 @@
+import { setAtPath } from "../core/json-path.ts";
 import { canonicalJson } from "../core/change-codec.ts";
 import { children } from "../core/table.ts";
 import type { Table, TableNode } from "../core/table.ts";
@@ -29,6 +30,50 @@ function active(field: CompositionField, values: JsonObject): boolean {
   if (condition === undefined) return true;
   const actual = readPath(values, condition.path);
   return actual !== undefined && canonicalJson(actual) === canonicalJson(condition.equals);
+}
+
+function conditionalUses(
+  fields: readonly CompositionField[],
+): ReadonlyMap<string, CompositionField[]> {
+  const uses = new Map<string, CompositionField[]>();
+  for (const field of fields) {
+    const existing = uses.get(field.path);
+    if (existing === undefined) uses.set(field.path, [field]);
+    else existing.push(field);
+  }
+  for (const [path, members] of uses)
+    if (members.some((field) => field.condition === undefined)) uses.delete(path);
+  return uses;
+}
+
+function projectVariantValues(
+  raw: JsonObject,
+  normalized: JsonObject,
+  uses: ReadonlyMap<string, CompositionField[]>,
+  owner: string,
+): JsonObject {
+  let values = normalized;
+  // Removing an inactive default can also deactivate fields that use it as a discriminator.
+  for (;;) {
+    const previous = values;
+    for (const [path, fields] of uses) {
+      if (readPath(raw, path) != null || readPath(values, path) === undefined) continue;
+      if (!fields.some((field) => active(field, previous)))
+        values = setAtPath(values, segments(path), undefined);
+    }
+    if (values === previous) break;
+  }
+  for (const [path, fields] of uses) {
+    if (readPath(raw, path) == null || fields.some((field) => active(field, values))) continue;
+    if (
+      fields.some(
+        (field) =>
+          field.condition !== undefined && readPath(values, field.condition.path) !== undefined,
+      )
+    )
+      fail(owner, `value "${path}" is excluded by the selected variant`);
+  }
+  return values;
 }
 
 function resultContent(
@@ -84,18 +129,12 @@ export function prepareOccurrence(
   if (model.scopes.size > 0 && !model.scopes.has(scope))
     fail(occurrence.id, `unknown scope "${scope}"`);
   const fields = model.fields.filter((field) => field.scope === scope);
+  const uses = conditionalUses(fields);
   return (owner: TableNode): CompositionResult => {
-    const values = normalizeValues(model, scope, record(owner.props["values"]), owner.id);
-    for (const field of fields) {
-      if (
-        field.condition !== undefined &&
-        readPath(values, field.condition.path) !== undefined &&
-        !active(field, values) &&
-        readPath(values, field.path) !== undefined &&
-        !fields.some((use) => use.path === field.path && active(use, values))
-      )
-        fail(owner.id, `value "${field.path}" is excluded by the selected variant`);
-    }
+    const raw = record(owner.props["values"]);
+    const values = normalizeValues(model, scope, raw, owner.id, (effective) =>
+      projectVariantValues(raw, effective, uses, owner.id),
+    );
     const bindings = fields.map((field) => ({
       field: field.id,
       path: field.path,

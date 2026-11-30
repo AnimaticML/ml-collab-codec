@@ -25,6 +25,8 @@ test("C23 Inactive object contracts do not require nested inputs", () =>
   run("conditionalRequirements"));
 test("C23 Empty repeats validate scope before evaluating items", () => run("emptyRepeatScope"));
 
+test("C23 Conditional defaults respect the selected variant", () => run("conditionalDefaults"));
+
 test("C22 Nested renames migrate object defaults and undo restores them", () =>
   run("renameDefaults"));
 test("C23 Unused definitions validate fixed fragments and bindings", () => run("unusedBindings"));

@@ -153,6 +153,17 @@ export function normalizeComponentProps(
   raw: unknown,
   path: string,
 ): NormalizeResult {
+  return normalizeProjectedComponentProps(profile, tag, raw, path);
+}
+
+/** Project effective values before running schema assertions on the resulting object. */
+export function normalizeProjectedComponentProps(
+  profile: SchemaProfile,
+  tag: string,
+  raw: unknown,
+  path: string,
+  project?: (effective: JsonObject) => JsonObject,
+): NormalizeResult {
   const component = Object.hasOwn(profile.components, tag) ? profile.components[tag] : undefined;
   const walk: Walk = newWalk();
   if (component === undefined) {
@@ -163,7 +174,8 @@ export function normalizeComponentProps(
   }
   if (!isObject(raw))
     return { value: {}, diagnostics: [diag("invalidValue", path, "props must be an object")] };
-  const value = normalizeObject(component.props, raw, path, 0, walk);
+  const normalized = normalizeObject(component.props, raw, path, 0, walk);
+  const value = project?.(normalized) ?? normalized;
   const standard = profile.standardProps[tag];
   const assertions = standard === undefined ? [] : standardDiagnostics(standard, value, path);
   // A value dropped for a structural problem is already diagnosed at its path; the remaining

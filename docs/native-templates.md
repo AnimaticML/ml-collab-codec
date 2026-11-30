@@ -69,8 +69,9 @@ each binding's owner, field, and path for writeback. Missing required inputs are
 reported as paths. A conditional field with `when: { path, equals }` depends on an
 explicit path in its own scope. Use it for requiredness and to exclude data from
 inactive variants. Nested requirements apply only when their declaring field is active.
-Omitted values, nulls, and defaults follow effective-value
-normalization in the projection. False, zero, and empty text are preserved.
+Omitted values, nulls, and defaults follow effective-value normalization in the
+projection. A default for a conditional path is available only when at least one
+of its uses is active. False, zero, and empty text are preserved.
 
 Bind a path to a fixed node ID and property, or use `$content` to supply fragment
 children. Definition validation checks fixed fragment structure and binding targets

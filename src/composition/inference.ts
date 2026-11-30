@@ -1,5 +1,5 @@
 import { canonicalJson } from "../core/change-codec.ts";
-import { normalizeComponentProps } from "../core/normalize.ts";
+import { normalizeProjectedComponentProps } from "../core/normalize.ts";
 import { defineDocumentSchema } from "../core/schema-document.ts";
 import type { SchemaProfile } from "../core/schema.ts";
 import { children } from "../core/table.ts";
@@ -269,12 +269,13 @@ export function normalizeValues(
   scope: string,
   values: JsonObject,
   at: string,
+  project: (effective: JsonObject) => JsonObject,
 ): JsonObject {
   const profile = model.scopes.get(scope);
   if (profile === undefined && model.scopes.size === 0 && Object.keys(values).length === 0)
     return {};
   if (profile === undefined) fail(at, `unknown scope "${scope}"`);
-  const result = normalizeComponentProps(profile, "values", values, at);
+  const result = normalizeProjectedComponentProps(profile, "values", values, at, project);
   const first = result.diagnostics[0];
   if (first !== undefined) fail(first.path, first.message);
   return result.value;
