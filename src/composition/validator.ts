@@ -2,7 +2,7 @@ import type { CandidateValidator } from "../core/invariants.ts";
 import { summarize } from "../core/summary.ts";
 import type { Table, TableNode } from "../core/table.ts";
 import { CompositionIndex } from "./indexed.ts";
-import { inferComposition } from "./inference.ts";
+import { compileComposition } from "./inference.ts";
 import { CompositionError } from "./native.ts";
 import type { CompositionOptions } from "./project.ts";
 
@@ -56,8 +56,10 @@ export function compositionValidator(options: CompositionOptions = {}): Candidat
         }
     }
     try {
-      for (const id of definitions)
-        if (table.get(id)?.tag === "compositionDefinition") inferComposition(table, id);
+      for (const id of definitions) {
+        const definition = table.get(id);
+        if (definition?.tag === "compositionDefinition") compileComposition(table, definition);
+      }
       for (const id of occurrences)
         if (table.get(id)?.tag === "compositionOccurrence") index.project(table, id);
       checked.add(table);

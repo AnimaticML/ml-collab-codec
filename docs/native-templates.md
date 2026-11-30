@@ -73,7 +73,9 @@ Omitted values, nulls, and defaults follow effective-value
 normalization in the projection. False, zero, and empty text are preserved.
 
 Bind a path to a fixed node ID and property, or use `$content` to supply fragment
-children. The host's `validateResult` option checks placement, content constraints,
+children. Definition validation checks fixed fragment structure and binding targets
+before any occurrence uses the definition. A node property can be bound once per
+scope. The host's `validateResult` option checks placement, content constraints,
 and reference closure of complete results. Use the field's contract for fragment
 constraints that must hold even when other fields are incomplete. Each result key
 is derived from the occurrence and owner IDs. Fixed fragment IDs are local source
@@ -102,7 +104,8 @@ host profile or policy version. Editing a shared definition affects its dependen
 occurrences. The authority checks all of them against the new definition.
 
 `planCompositionRename` renames one path segment under its existing parent. It
-updates declaration paths, matching conditions, and values in the selected scope.
+updates declaration paths, matching conditions, object defaults, and supplied values
+in the selected scope.
 It rejects collisions and becomes stale if an affected occurrence changes its definition
 or scope. Scope names, collection mount paths, labels, and
 cross-document paths have their own identities and policies.

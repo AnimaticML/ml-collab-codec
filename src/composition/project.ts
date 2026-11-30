@@ -3,8 +3,8 @@ import { children } from "../core/table.ts";
 import type { Table, TableNode } from "../core/table.ts";
 import type { ContentItem, JsonObject, JsonValue } from "../core/types.ts";
 import { readFragment } from "./fragments.ts";
-import { inferComposition, normalizeValues } from "./inference.ts";
-import type { CompositionField, CompositionInterface } from "./inference.ts";
+import { compileComposition, normalizeValues } from "./inference.ts";
+import type { CompositionField } from "./inference.ts";
 import { fail, readPath, record, segments, token } from "./native.ts";
 
 export interface ProjectedBinding {
@@ -58,22 +58,6 @@ function resultContent(
   });
 }
 
-function bindingTargets(fragment: readonly ContentItem[]): Set<string> {
-  const ids = new Set<string>();
-  const visit = (items: readonly ContentItem[]): void => {
-    for (const item of items) {
-      if (typeof item === "string") continue;
-      if (item.id !== undefined) {
-        if (ids.has(item.id)) fail(item.id, "duplicate fragment node ID");
-        ids.add(item.id);
-      }
-      visit(item.content ?? []);
-    }
-  };
-  visit(fragment);
-  return ids;
-}
-
 export interface CompositionOptions {
   /** Trusted exact implementation pins, available only in the host. */
   readonly dependencies?: Readonly<Record<string, string>>;
@@ -84,7 +68,7 @@ export interface CompositionOptions {
 export function prepareOccurrence(
   occurrence: TableNode,
   definition: TableNode,
-  model: CompositionInterface,
+  { model, fragment }: ReturnType<typeof compileComposition>,
   options: CompositionOptions,
 ) {
   if (occurrence.props["version"] !== definition.props["version"])
@@ -100,16 +84,6 @@ export function prepareOccurrence(
   if (model.scopes.size > 0 && !model.scopes.has(scope))
     fail(occurrence.id, `unknown scope "${scope}"`);
   const fields = model.fields.filter((field) => field.scope === scope);
-  const fragment = readFragment(definition.props["fragment"], definition.id);
-  const targets = bindingTargets(fragment);
-  const written = new Set<string>();
-  for (const field of fields) {
-    if (field.target === undefined) continue;
-    if (!targets.has(field.target)) fail(field.id, "binding points outside the fixed fragment");
-    const key = canonicalJson([field.target, field.property]);
-    if (written.has(key)) fail(field.id, "duplicate binding target");
-    written.add(key);
-  }
   return (owner: TableNode): CompositionResult => {
     const values = normalizeValues(model, scope, record(owner.props["values"]), owner.id);
     for (const field of fields) {
@@ -177,6 +151,6 @@ export function projectComposition(
 ): readonly CompositionResult[] {
   const { occurrence, definition, owners } = compositionInputs(table, id);
   return owners.map(
-    prepareOccurrence(occurrence, definition, inferComposition(table, definition.id), options),
+    prepareOccurrence(occurrence, definition, compileComposition(table, definition), options),
   );
 }

@@ -24,3 +24,7 @@ test("C22 A rename rejects stale occurrence ownership", () => run("renameOwnersh
 test("C23 Inactive object contracts do not require nested inputs", () =>
   run("conditionalRequirements"));
 test("C23 Empty repeats validate scope before evaluating items", () => run("emptyRepeatScope"));
+
+test("C22 Nested renames migrate object defaults and undo restores them", () =>
+  run("renameDefaults"));
+test("C23 Unused definitions validate fixed fragments and bindings", () => run("unusedBindings"));

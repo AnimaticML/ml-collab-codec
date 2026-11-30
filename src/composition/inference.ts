@@ -6,6 +6,7 @@ import { children } from "../core/table.ts";
 import type { Table, TableNode } from "../core/table.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
 import { isJsonArray, isJsonObject } from "../core/types.ts";
+import { readFragment, validateFragmentBindings } from "./fragments.ts";
 import { fail, record, segments, token } from "./native.ts";
 
 interface Entry {
@@ -254,6 +255,13 @@ export function inferComposition(table: Table, definition: string): CompositionI
     scopes,
     required: new Map([...roots].map(([name, root]) => [name, requiredPaths(root)])),
   };
+}
+
+export function compileComposition(table: Table, definition: TableNode) {
+  const model = inferComposition(table, definition.id);
+  const fragment = readFragment(definition.props["fragment"], definition.id);
+  validateFragmentBindings(fragment, model.fields);
+  return { model, fragment };
 }
 
 export function normalizeValues(

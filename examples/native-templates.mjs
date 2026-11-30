@@ -631,6 +631,111 @@ function emptyRepeatScope() {
   assert.equal(authority.getTable().get("empty").props.scope, "form");
 }
 
+function renameDefaults() {
+  const contract = {
+    ...object({
+      name: string,
+      address: {
+        ...object({ name: string, city: string }),
+        default: { name: "Home", city: "Paris" },
+      },
+    }),
+    default: { name: "Ada", address: { name: "Office", city: "London" } },
+  };
+  const shared = {
+    ...object({ address: object({ city: string }) }),
+    default: { address: { name: "Office", city: "London" } },
+  };
+  const base = table(
+    doc([
+      definition("embedded", [field("person", "person", contract)]),
+      definition("split", [
+        field("split-person", "person", shared),
+        field("split-name", "person.address.name", string),
+      ]),
+      occurrence("answer", "embedded", {}),
+      occurrence("partial", "embedded", { person: { name: "Ada" } }),
+      occurrence("split-answer", "split", {}),
+    ]),
+  );
+  const validate = compositionValidator();
+  const authority = Authority.create("defaults", "epoch", base, {
+    schema: profile,
+    validators: [validate],
+  });
+  const editor = join(authority, "editor");
+  for (const [template, answers] of [
+    ["embedded", ["answer", "partial"]],
+    ["split", ["split-answer"]],
+  ]) {
+    const original = answers.map((id) => projectComposition(authority.getTable(), id)[0].values);
+    assert.deepEqual(original[0].person.address, { name: "Office", city: "London" });
+    const plan = planCompositionRename(
+      editor.getSnapshot().table,
+      template,
+      "form",
+      "person.address.name",
+      "alias",
+    );
+    const edit = submitSemanticPlan(editor, plan);
+    const receipt = submit(authority, editor);
+    assert.equal(receipt.outcome, "applied", receipt.reason);
+    for (const [i, id] of answers.entries()) {
+      const current = projectComposition(authority.getTable(), id)[0].values;
+      const { name, city } = original[i].person.address;
+      assert.deepEqual(current, {
+        person: { ...original[i].person, address: { alias: name, city } },
+      });
+    }
+    assert.equal(editor.undo(edit.group).status, "requested");
+    assert.equal(submit(authority, editor).outcome, "applied");
+    assert.deepEqual(
+      answers.map((id) => projectComposition(authority.getTable(), id)[0].values),
+      original,
+    );
+  }
+}
+
+function unusedBindings() {
+  const label = { tag: "label", id: "label", props: { text: "" } };
+  const bound = (id, target, scope = "form") =>
+    field(id, "name", string, { target, property: "text" }, scope);
+  const validate = compositionValidator();
+  const missing = /binding points outside the fixed fragment/;
+  for (const [fields, fragment, reason] of [
+    [[bound("name", "missing")], [label], missing],
+    [[bound("name", "label"), bound("other", "label")], [label], /duplicate binding target/],
+    [[bound("name", "label")], [label, label], /duplicate fragment node ID/],
+    [[], [{ tag: "label" }], /invalid fragment node/],
+  ]) {
+    const template = definition("unused", fields, fragment);
+    const unused = table(doc([template]));
+    assert.match(validate(unused, [], unused), reason);
+    const used = table(doc([template, occurrence("answer", "unused", {})]));
+    assert.throws(() => projectComposition(used, "answer"), reason);
+  }
+  const base = table(
+    doc([
+      definition(
+        "unused",
+        [bound("name", "label"), bound("alternate", "label", "alternate")],
+        [label],
+      ),
+    ]),
+  );
+  assert.equal(validate(base, [], base), null);
+  const authority = Authority.create("bindings", "epoch", base, {
+    schema: profile,
+    validators: [validate],
+  });
+  const editor = join(authority, "editor");
+  editor.transact((draft) => draft.set("name", "target", "missing"));
+  const receipt = submit(authority, editor);
+  assert.equal(receipt.outcome, "rejected");
+  assert.match(receipt.reason, missing);
+  assert.equal(authority.getTable().get("name").props.target, "label");
+}
+
 const cases = {
   participant,
   cards,
@@ -639,6 +744,8 @@ const cases = {
   renameOwnership,
   conditionalRequirements,
   emptyRepeatScope,
+  renameDefaults,
+  unusedBindings,
 };
 const selected = process.argv[2];
 if (selected === undefined) for (const run of [participant, cards, schedule, incremental]) run();

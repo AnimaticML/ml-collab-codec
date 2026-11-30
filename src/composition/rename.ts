@@ -31,29 +31,32 @@ function renameContract(
   oldName: string,
   newName: string,
 ): JsonObject {
-  const properties = schema["properties"];
-  if (!isJsonObject(properties)) return schema;
   const [key, ...rest] = keys;
-  if (key === undefined || !Object.hasOwn(properties, key)) return schema;
+  if (key === undefined) return schema;
+  const fallback = schema["default"];
+  if (isJsonObject(fallback)) {
+    const renamed = renameValues(fallback, keys.slice(0, -1), oldName, newName);
+    if (renamed !== fallback) schema = { ...schema, default: renamed };
+  }
+  const properties = schema["properties"];
+  if (!isJsonObject(properties) || !Object.hasOwn(properties, key)) return schema;
   const next = properties[key];
-  return rest.length === 0
-    ? {
-        ...schema,
-        properties: renameValues(properties, [], oldName, newName),
-        ...(Array.isArray(schema["required"])
-          ? {
-              required: schema["required"].map((name: JsonValue) =>
-                name === oldName ? newName : name,
-              ),
-            }
-          : {}),
-      }
-    : isJsonObject(next)
+  if (rest.length > 0) {
+    if (!isJsonObject(next)) return schema;
+    const renamed = renameContract(next, rest, oldName, newName);
+    return renamed === next ? schema : { ...schema, properties: { ...properties, [key]: renamed } };
+  }
+  return {
+    ...schema,
+    properties: renameValues(properties, [], oldName, newName),
+    ...(Array.isArray(schema["required"])
       ? {
-          ...schema,
-          properties: { ...properties, [key]: renameContract(next, rest, oldName, newName) },
+          required: schema["required"].map((name: JsonValue) =>
+            name === oldName ? newName : name,
+          ),
         }
-      : schema;
+      : {}),
+  };
 }
 
 /** Rename one path segment in its existing parent. The installed validator checks the final contract. */

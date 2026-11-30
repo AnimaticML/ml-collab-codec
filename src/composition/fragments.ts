@@ -1,8 +1,10 @@
+import { canonicalJson } from "../core/change-codec.ts";
 import { propertyAtPath } from "../core/schema.ts";
 import type { SchemaProfile } from "../core/schema.ts";
 import type { PropPath } from "../core/json-path.ts";
 import type { ComponentNode, ContentItem, JsonObject, JsonValue } from "../core/types.ts";
 import { isJsonArray, isJsonObject } from "../core/types.ts";
+import type { CompositionField } from "./inference.ts";
 import { fail, record, token } from "./native.ts";
 
 export function readFragment(value: JsonValue | undefined, at: string, depth = 0): ContentItem[] {
@@ -19,6 +21,37 @@ export function readFragment(value: JsonValue | undefined, at: string, depth = 0
       content: readFragment(item["content"], at, depth + 1),
     };
   });
+}
+
+function bindingTargets(fragment: readonly ContentItem[]): Set<string> {
+  const ids = new Set<string>();
+  const visit = (items: readonly ContentItem[]): void => {
+    for (const item of items) {
+      if (typeof item === "string") continue;
+      if (item.id !== undefined) {
+        if (ids.has(item.id)) fail(item.id, "duplicate fragment node ID");
+        ids.add(item.id);
+      }
+      visit(item.content ?? []);
+    }
+  };
+  visit(fragment);
+  return ids;
+}
+
+export function validateFragmentBindings(
+  fragment: readonly ContentItem[],
+  fields: readonly CompositionField[],
+): void {
+  const targets = bindingTargets(fragment);
+  const written = new Set<string>();
+  for (const field of fields) {
+    if (field.target === undefined) continue;
+    if (!targets.has(field.target)) fail(field.id, "binding points outside the fixed fragment");
+    const key = canonicalJson([field.scope, field.target, field.property]);
+    if (written.has(key)) fail(field.id, "duplicate binding target");
+    written.add(key);
+  }
 }
 
 function visitProps(
