@@ -1,3 +1,4 @@
+import { compositionOccurrences } from "./action-guards.ts";
 import type { JsonValue } from "./types.ts";
 import type { Change } from "./change.ts";
 import { destroyedNodes, requiredNodes, subtreeIds } from "./change.ts";
@@ -136,13 +137,18 @@ export class RestrictedAuthority {
       validators,
       authorize: (actor, changes, current) => this.scopedAllowed(actor, changes, current),
       authorizeActionReads: (actor, reads, current) =>
-        reads.every(({ node, property }) => {
+        reads.every(({ node, property, occurrenceScope }) => {
           const row = current.get(node);
+          if (row === undefined || !canSee(current, profile, node, actor)) return false;
+          if (occurrenceScope !== undefined) {
+            if (row.tag !== "compositionDefinition") return false;
+            for (const { id } of compositionOccurrences(current, node, occurrenceScope))
+              if (!canSee(current, profile, id, actor)) return false;
+            return true;
+          }
           return (
-            row !== undefined &&
-            canSee(current, profile, node, actor) &&
-            (property !== undefined ||
-              row.children.every((id) => canSee(current, profile, id, actor)))
+            property !== undefined ||
+            row.children.every((id) => canSee(current, profile, id, actor))
           );
         }),
     });

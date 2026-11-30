@@ -1167,7 +1167,9 @@ An optional transaction context adds a policy, bounded read guards and effect ru
 names to the existing request metadata. Guarded requests have a separate own
 history group and cannot be packed. The authority checks read authorization and
 captured values against its current accepted state before admitting rebased
-writes. Guards and provenance participate in the canonical request bytes. Published and stored
+writes. A native rename also guards the set of occurrence IDs for its definition
+and scope. Pending renames that lack this guard must be replanned. Guards and
+provenance participate in the canonical request bytes. Published and stored
 transitions omit captured read values and preserve accepted primitives, whose stable origin ordinals identify
 the corresponding planned rules. Undo and redo continue to use accepted effects
 in current context. See the [native template guide](docs/native-templates.md) for

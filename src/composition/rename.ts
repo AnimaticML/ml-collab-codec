@@ -2,6 +2,7 @@ import type { Table } from "../core/table.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
 import { isJsonArray, isJsonObject } from "../core/types.ts";
 import { fail, segments } from "./native.ts";
+import { COMPOSITION_RENAME_POLICY, compositionOccurrences } from "../core/action-guards.ts";
 import type { ActionRead } from "../core/action-guards.ts";
 import { planSemanticAction } from "./actions.ts";
 import type { ActionChecks, SemanticPlan } from "./actions.ts";
@@ -56,25 +57,28 @@ function renameContract(
   const [key, ...rest] = keys;
   if (key === undefined) return schema;
   schema = renameContractLiterals(schema, keys.slice(0, -1), oldName, newName);
+  for (const keyword of ["oneOf", "anyOf"]) {
+    const branches = schema[keyword];
+    if (!isJsonArray(branches)) continue;
+    const renamed = branches.map((branch) =>
+      isJsonObject(branch) ? renameContract(branch, keys, oldName, newName) : branch,
+    );
+    if (renamed.some((branch, i) => branch !== branches[i]))
+      schema = { ...schema, [keyword]: renamed };
+  }
   const properties = schema["properties"];
-  if (!isJsonObject(properties) || !Object.hasOwn(properties, key)) return schema;
-  const next = properties[key];
+  const next = isJsonObject(properties) ? properties[key] : undefined;
   if (rest.length > 0) {
-    if (!isJsonObject(next)) return schema;
+    if (!isJsonObject(properties) || !isJsonObject(next)) return schema;
     const renamed = renameContract(next, rest, oldName, newName);
     return renamed === next ? schema : { ...schema, properties: { ...properties, [key]: renamed } };
   }
-  return {
-    ...schema,
-    properties: renameValues(properties, [], oldName, newName),
-    ...(Array.isArray(schema["required"])
-      ? {
-          required: schema["required"].map((name: JsonValue) =>
-            name === oldName ? newName : name,
-          ),
-        }
-      : {}),
-  };
+  if (isJsonObject(properties) && Object.hasOwn(properties, oldName))
+    schema = { ...schema, properties: renameValues(properties, [], oldName, newName) };
+  const required = schema["required"];
+  if (isJsonArray(required) && required.includes(oldName))
+    schema = { ...schema, required: required.map((name) => (name === oldName ? newName : name)) };
+  return schema;
 }
 
 function below(path: string, prefix: string): boolean {
@@ -113,7 +117,7 @@ export function planCompositionRename(
   const destination = [...parts, newName].join(".");
   const row = table.get(definition);
   if (row?.tag !== "compositionDefinition") fail(definition, "unknown definition");
-  const reads: ActionRead[] = [{ node: definition }];
+  const reads: ActionRead[] = [{ node: definition }, { node: definition, occurrenceScope: scope }];
   const writes: { node: string; property: string; value: JsonValue }[] = [];
   for (const id of row.children) {
     const field = table.get(id);
@@ -137,13 +141,7 @@ export function planCompositionRename(
     }
   }
   if (writes.length === 0) fail(from, "unknown semantic path");
-  for (const occurrence of table.values()) {
-    if (
-      occurrence.tag !== "compositionOccurrence" ||
-      occurrence.props["definition"] !== definition ||
-      occurrence.props["scope"] !== scope
-    )
-      continue;
+  for (const occurrence of compositionOccurrences(table, definition, scope)) {
     reads.push({ node: occurrence.id });
     for (const property of ["definition", "scope"]) reads.push({ node: occurrence.id, property });
     for (const id of [occurrence.id, ...occurrence.children]) {
@@ -156,7 +154,7 @@ export function planCompositionRename(
   }
   return planSemanticAction(
     table,
-    "composition.rename/1",
+    COMPOSITION_RENAME_POLICY,
     reads,
     {
       rule: "rename",

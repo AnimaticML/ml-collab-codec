@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { ensureFreshBuild, root } from "../support/built.ts";
 
-function run(scenario: string): void {
+function run(scenario: string, script = "examples/native-templates.mjs"): void {
   ensureFreshBuild();
-  const result = Bun.spawnSync(["node", "examples/native-templates.mjs", scenario], {
+  const result = Bun.spawnSync(["node", script, scenario], {
     cwd: root,
     stdout: "pipe",
     stderr: "pipe",
@@ -39,3 +39,14 @@ test("C23 Oscillating conditional defaults retain removal-only behavior", () =>
 
 test("C22 Nested renames preserve object const and enum constraints", () =>
   run("renameSchemaLiterals"));
+
+test("C22 Nested renames preserve oneOf and anyOf branches", () =>
+  run("compoundContracts", "tests/fixtures/native-template-rename.mjs"));
+test("C22 Renames reject stale occurrence membership", () =>
+  run("occurrenceMembership", "tests/fixtures/native-template-rename.mjs"));
+
+test("R32 Guarded occurrence membership respects restricted views", () =>
+  run("restrictedMembership", "tests/fixtures/native-template-rename.mjs"));
+
+test("C22 A pending rename without an occurrence membership guard must be replanned", () =>
+  run("oldMembershipPlan", "tests/fixtures/native-template-rename.mjs"));

@@ -1,40 +1,72 @@
 import { canonicalJson, DecodeError } from "./change-codec.ts";
-import type { Table } from "./table.ts";
+import type { Table, TableNode } from "./table.ts";
 
 export interface ActionRead {
   readonly node: string;
-  /** A top-level property, or the node's ordered children when omitted. */
+  /** A top-level property. Omitting both selectors reads the node's ordered children. */
   readonly property?: string;
+  /** The set of occurrences of this definition in the specified scope. */
+  readonly occurrenceScope?: string;
 }
 
 export interface ActionGuard extends ActionRead {
   readonly expected: string;
 }
 
+export const COMPOSITION_RENAME_POLICY = "composition.rename/1";
+
 const MAX_READS = 1024;
 const MAX_BYTES = 256_000;
 
+export function* compositionOccurrences(
+  table: Table,
+  definition: string,
+  scope: string,
+): IterableIterator<TableNode> {
+  for (const row of table.values())
+    if (
+      row.tag === "compositionOccurrence" &&
+      row.props["definition"] === definition &&
+      row.props["scope"] === scope
+    )
+      yield row;
+}
+
 function read(table: Table, target: ActionRead): string {
   const row = table.get(target.node);
-  return canonicalJson(
-    row === undefined
-      ? []
-      : [
-          row.tag,
-          target.property === undefined
-            ? row.children
-            : Object.hasOwn(row.props, target.property)
-              ? [row.props[target.property]]
-              : [],
-        ],
-  );
+  if (row === undefined) return canonicalJson([]);
+  if (target.occurrenceScope !== undefined)
+    return canonicalJson([
+      row.tag,
+      [...compositionOccurrences(table, target.node, target.occurrenceScope)]
+        .map(({ id }) => id)
+        .sort(),
+    ]);
+  const property = target.property;
+  return canonicalJson([
+    row.tag,
+    property === undefined
+      ? row.children
+      : Object.hasOwn(row.props, property)
+        ? [row.props[property]]
+        : [],
+  ]);
 }
 
 export function captureActionGuards(table: Table, reads: readonly ActionRead[]): ActionGuard[] {
   return decodeActionGuards(reads.map((target) => ({ ...target, expected: read(table, target) })));
 }
 
-export function staleAction(table: Table, guards: readonly ActionGuard[]): boolean {
+export function staleAction(
+  table: Table,
+  guards: readonly ActionGuard[],
+  policy: string | undefined,
+): boolean {
+  if (
+    policy === COMPOSITION_RENAME_POLICY &&
+    !guards.some((guard) => guard.occurrenceScope !== undefined)
+  )
+    return true;
   return guards.some((guard) => read(table, guard) !== guard.expected);
 }
 
@@ -47,18 +79,30 @@ export function decodeActionGuards(value: unknown): ActionGuard[] {
     if (typeof item !== "object" || item === null || Array.isArray(item))
       throw new DecodeError(at, "expected action read");
     const raw = item as Record<string, unknown>;
-    const { node, property, expected } = raw;
+    const { node, property, occurrenceScope, expected } = raw;
     if (
-      Object.keys(raw).some((key) => !["node", "property", "expected"].includes(key)) ||
+      Object.keys(raw).some(
+        (key) => !["node", "property", "occurrenceScope", "expected"].includes(key),
+      ) ||
       typeof node !== "string" ||
       node.length === 0 ||
       (property !== undefined && (typeof property !== "string" || property.length === 0)) ||
+      (occurrenceScope !== undefined &&
+        (typeof occurrenceScope !== "string" ||
+          occurrenceScope.length === 0 ||
+          property !== undefined)) ||
       typeof expected !== "string"
     )
       throw new DecodeError(at, "invalid action read");
-    size += node.length + (property?.length ?? 0) + expected.length;
+    size +=
+      node.length + (property?.length ?? 0) + (occurrenceScope?.length ?? 0) + expected.length;
     if (size > MAX_BYTES) throw new DecodeError(at, "action read budget exceeded");
-    return { node, ...(property === undefined ? {} : { property }), expected };
+    return {
+      node,
+      ...(property === undefined ? {} : { property }),
+      ...(occurrenceScope === undefined ? {} : { occurrenceScope }),
+      expected,
+    };
   });
 }
 
@@ -97,7 +141,10 @@ export function guardAuthoring(action: GuardedAction | undefined) {
     check<T>(table: Table, build: T): T {
       if (
         action !== undefined &&
-        (!policy || policy.length > 128 || guards === undefined || staleAction(table, guards))
+        (!policy ||
+          policy.length > 128 ||
+          guards === undefined ||
+          staleAction(table, guards, policy))
       )
         throw new DecodeError("meta.guards", "invalid policy or stale action reads");
       return build;

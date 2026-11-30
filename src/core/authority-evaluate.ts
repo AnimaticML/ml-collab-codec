@@ -121,7 +121,7 @@ export function evaluateRequest(
     ctx.authorizeActionReads?.(actor, guards, ctx.table) === false
   )
     return rejection(ctx, envelope, "not authorized", actor, print);
-  if (envelope.meta.guards !== undefined && staleAction(ctx.table, envelope.meta.guards))
+  if (staleAction(ctx.table, guards ?? [], envelope.meta.policy))
     return rejection(ctx, envelope, "conflict: stale action reads", actor, print);
   for (const validator of ctx.validators) {
     const reason = validator(candidate, changes, ctx.table);

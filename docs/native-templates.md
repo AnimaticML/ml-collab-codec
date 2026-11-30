@@ -111,9 +111,12 @@ occurrences. The authority checks all of them against the new definition.
 updates declaration paths, matching conditions, object defaults, and supplied values
 in the selected scope. A condition comparing a containing object has the renamed
 member updated in its comparison value. Object-valued `const` and `enum` literals
-in the containing contracts migrate with the renamed member.
-The planner rejects collisions and becomes stale if an affected occurrence changes its definition
-or scope. Scope names, collection mount paths, labels, and
+in the containing contracts migrate with the renamed member, including contracts
+nested in `oneOf` and `anyOf` branches. The planner rejects collisions and captures
+the set of occurrence IDs for the selected definition and scope. A concurrent edit
+that changes membership makes the plan stale, while an insertion in another scope
+or definition leaves the plan valid. Pending rename plans generated without
+this membership guard must be replanned. Scope names, collection mount paths, labels, and
 cross-document paths have their own identities and policies.
 
 ## Action admission
@@ -121,7 +124,8 @@ cross-document paths have their own identities and policies.
 `planSemanticAction` stages property writes, checks ordered trusted consequence
 rules, and exposes the requested and consequent primitives. The caller supplies
 the read dependencies and policy version. Write guards are added automatically.
-A read can name a top-level property or a node's child order. The planner bounds
+A read can name a top-level property, a node's child order, or the occurrence IDs
+for a composition definition and scope. The planner bounds
 commands, rules and captured reads. Rules run once in declared dependency order.
 They must be synchronous and deterministic. The engine does not evaluate
 document-supplied JavaScript.

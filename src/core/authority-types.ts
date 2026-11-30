@@ -34,7 +34,10 @@ export interface AuthorityOptions {
   readonly schema?: SchemaProfile;
   readonly validators?: readonly CandidateValidator[];
   readonly authorize?: Authorizer;
-  /** For documents with restricted reads, authorize guarded dependencies before comparing them. */
+  /**
+   * Authorize guarded dependencies before comparing them. For an occurrence-scope read,
+   * the dependency includes every matching occurrence as well as the definition.
+   */
   readonly authorizeActionReads?: (
     actor: string,
     reads: readonly ActionRead[],
