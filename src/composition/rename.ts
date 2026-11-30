@@ -59,6 +59,26 @@ function renameContract(
   };
 }
 
+function below(path: string, prefix: string): boolean {
+  return path === prefix || path.startsWith(`${prefix}.`);
+}
+
+function renameCondition(
+  when: JsonObject,
+  from: string,
+  destination: string,
+  oldName: string,
+  newName: string,
+): JsonObject {
+  const { path, equals } = when;
+  if (typeof path !== "string") return when;
+  if (below(path, from)) return { ...when, path: destination + path.slice(from.length) };
+  if (!below(from, path) || !isJsonObject(equals)) return when;
+  const parent = segments(from.slice(path.length + 1)).slice(0, -1);
+  const operand = renameValues(equals, parent, oldName, newName);
+  return operand === equals ? when : { ...when, equals: operand };
+}
+
 /** Rename one path segment in its existing parent. The installed validator checks the final contract. */
 export function planCompositionRename(
   table: Table,
@@ -73,8 +93,6 @@ export function planCompositionRename(
   const oldName = parts.pop();
   if (oldName === undefined || oldName === newName) fail(from, "rename must change the path");
   const destination = [...parts, newName].join(".");
-  const below = (path: string, prefix: string): boolean =>
-    path === prefix || path.startsWith(`${prefix}.`);
   const row = table.get(definition);
   if (row?.tag !== "compositionDefinition") fail(definition, "unknown definition");
   const reads: ActionRead[] = [{ node: definition }];
@@ -90,12 +108,10 @@ export function planCompositionRename(
     if (below(path, from))
       writes.push({ node: id, property: "path", value: destination + path.slice(from.length) });
     const when = field.props["when"];
-    if (isJsonObject(when) && typeof when["path"] === "string" && below(when["path"], from))
-      writes.push({
-        node: id,
-        property: "when",
-        value: { ...when, path: destination + when["path"].slice(from.length) },
-      });
+    if (isJsonObject(when)) {
+      const value = renameCondition(when, from, destination, oldName, newName);
+      if (value !== when) writes.push({ node: id, property: "when", value });
+    }
     if (isJsonObject(contract) && below(from, path) && from !== path) {
       const nested = from.slice(path.length + 1).split(".");
       const value = renameContract(contract, nested, oldName, newName);

@@ -30,3 +30,9 @@ test("C23 Conditional defaults respect the selected variant", () => run("conditi
 test("C22 Nested renames migrate object defaults and undo restores them", () =>
   run("renameDefaults"));
 test("C23 Unused definitions validate fixed fragments and bindings", () => run("unusedBindings"));
+
+test("C22 Nested renames preserve object-valued conditions and undo restores them", () =>
+  run("renameConditions"));
+test("C23 Pruning nested defaults can activate other defaults", () => run("defaultsAfterPruning"));
+test("C23 Oscillating conditional defaults retain removal-only behavior", () =>
+  run("cyclicDefaults"));

@@ -46,23 +46,49 @@ function conditionalUses(
   return uses;
 }
 
+type ConditionalUse = readonly [path: string, fields: readonly CompositionField[]];
+
+function removeDefaults(values: JsonObject, excluded: readonly ConditionalUse[]): JsonObject {
+  for (const [path] of excluded)
+    if (readPath(values, path) !== undefined) values = setAtPath(values, segments(path), undefined);
+  return values;
+}
+
+function resolveDefaults(normalized: JsonObject, generated: readonly ConditionalUse[]): JsonObject {
+  let values = normalized;
+  let excluded: readonly ConditionalUse[] = [];
+  // With acyclic dependencies, each round settles at least one more level of defaults.
+  for (let round = 0; round <= generated.length; round++) {
+    const next = generated.filter(([, fields]) => !fields.some((field) => active(field, values)));
+    if (next.length === excluded.length && next.every((entry, i) => entry === excluded[i]))
+      return values;
+    excluded = next;
+    // Start from the original defaults so a newly active field can recover its value.
+    values = removeDefaults(normalized, excluded);
+  }
+
+  // Oscillating cycles keep the previous removal-only behavior.
+  values = normalized;
+  for (;;) {
+    const next = removeDefaults(
+      values,
+      generated.filter(([, fields]) => !fields.some((field) => active(field, values))),
+    );
+    if (next === values) return values;
+    values = next;
+  }
+}
+
 function projectVariantValues(
   raw: JsonObject,
   normalized: JsonObject,
   uses: ReadonlyMap<string, CompositionField[]>,
   owner: string,
 ): JsonObject {
-  let values = normalized;
-  // Removing an inactive default can also deactivate fields that use it as a discriminator.
-  for (;;) {
-    const previous = values;
-    for (const [path, fields] of uses) {
-      if (readPath(raw, path) != null || readPath(values, path) === undefined) continue;
-      if (!fields.some((field) => active(field, previous)))
-        values = setAtPath(values, segments(path), undefined);
-    }
-    if (values === previous) break;
-  }
+  const generated = [...uses].filter(
+    ([path]) => readPath(raw, path) == null && readPath(normalized, path) !== undefined,
+  );
+  const values = resolveDefaults(normalized, generated);
   for (const [path, fields] of uses) {
     if (readPath(raw, path) == null || fields.some((field) => active(field, values))) continue;
     if (

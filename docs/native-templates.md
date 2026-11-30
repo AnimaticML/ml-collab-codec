@@ -70,8 +70,11 @@ reported as paths. A conditional field with `when: { path, equals }` depends on 
 explicit path in its own scope. Use it for requiredness and to exclude data from
 inactive variants. Nested requirements apply only when their declaring field is active.
 Omitted values, nulls, and defaults follow effective-value normalization in the
-projection. A default for a conditional path is available only when at least one
-of its uses is active. False, zero, and empty text are preserved.
+projection. An acyclic conditional path receives its default when at least one use
+is active after resolving other defaults. This includes conditions that match an
+object only after inactive members are removed. If the generated defaults do not
+settle within the bounded resolution pass, as can happen with cyclic conditions,
+projection falls back to removing inactive defaults without restoring them. False, zero, and empty text are preserved.
 
 Bind a path to a fixed node ID and property, or use `$content` to supply fragment
 children. Definition validation checks fixed fragment structure and binding targets
@@ -106,7 +109,8 @@ occurrences. The authority checks all of them against the new definition.
 
 `planCompositionRename` renames one path segment under its existing parent. It
 updates declaration paths, matching conditions, object defaults, and supplied values
-in the selected scope.
+in the selected scope. A condition comparing a containing object has the renamed
+member updated in its comparison value.
 It rejects collisions and becomes stale if an affected occurrence changes its definition
 or scope. Scope names, collection mount paths, labels, and
 cross-document paths have their own identities and policies.

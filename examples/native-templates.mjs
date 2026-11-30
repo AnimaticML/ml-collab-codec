@@ -787,6 +787,125 @@ function unusedBindings() {
   assert.equal(authority.getTable().get("name").props.target, "label");
 }
 
+function renameConditions() {
+  const condition = { path: "person", equals: { name: "Ada", city: "London" } };
+  const base = table(
+    doc([
+      definition("form", [
+        field("person", "person", object({ name: string, city: string })),
+        field("detail", "detail", string, { required: true, when: condition }),
+      ]),
+      occurrence("empty", "form", { person: { name: "Ada", city: "London" } }),
+      occurrence("filled", "form", { person: { name: "Ada", city: "London" }, detail: "note" }),
+      occurrence("inactive", "form", { person: { name: "Ada", city: "Paris" } }),
+    ]),
+  );
+  const authority = Authority.create("conditions", "epoch", base, {
+    schema: profile,
+    validators: [compositionValidator()],
+  });
+  const editor = join(authority, "editor");
+  const empty = projectComposition(base, "empty");
+  const filled = projectComposition(base, "filled");
+  const inactive = projectComposition(base, "inactive");
+  assert.deepEqual(empty[0].missing, ["detail"]);
+  assert.deepEqual(filled[0].missing, []);
+  assert.deepEqual(inactive[0].missing, []);
+  const edit = submitSemanticPlan(
+    editor,
+    planCompositionRename(editor.getSnapshot().table, "form", "form", "person.name", "alias"),
+  );
+  const receipt = submit(authority, editor);
+  assert.equal(receipt.outcome, "applied", receipt.reason);
+  const renamed = authority.getTable();
+  assert.deepEqual(renamed.get("detail").props.when, {
+    path: "person",
+    equals: { alias: "Ada", city: "London" },
+  });
+  assert.deepEqual(projectComposition(renamed, "empty")[0].missing, ["detail"]);
+  assert.deepEqual(projectComposition(renamed, "filled")[0].values, {
+    person: { alias: "Ada", city: "London" },
+    detail: "note",
+  });
+  assert.deepEqual(projectComposition(renamed, "filled")[0].missing, []);
+  assert.deepEqual(projectComposition(renamed, "inactive")[0].missing, []);
+  assert.equal(editor.undo(edit.group).status, "requested");
+  assert.equal(submit(authority, editor).outcome, "applied");
+  const restored = authority.getTable();
+  assert.deepEqual(restored.get("detail").props.when, condition);
+  assert.deepEqual(projectComposition(restored, "empty"), empty);
+  assert.deepEqual(projectComposition(restored, "filled"), filled);
+  assert.deepEqual(projectComposition(restored, "inactive"), inactive);
+}
+
+function defaultsAfterPruning() {
+  const fields = [
+    field("kind", "kind", string),
+    field("settings", "settings", object({ flag: { type: "boolean" } }, [])),
+    field(
+      "flag",
+      "settings.flag",
+      { type: "boolean", default: true },
+      { when: { path: "kind", equals: "full" } },
+    ),
+    field(
+      "detail",
+      "detail",
+      { ...string, default: "preset" },
+      { required: true, when: { path: "settings", equals: {} } },
+    ),
+    field(
+      "note",
+      "note",
+      { ...string, default: "follow-up" },
+      { required: true, when: { path: "detail", equals: "preset" } },
+    ),
+  ];
+  for (const order of [fields, [...fields].reverse()]) {
+    const template = definition("variants", order);
+    const base = table(
+      doc([
+        template,
+        occurrence("short", "variants", { kind: "short", settings: {} }),
+        occurrence("full", "variants", { kind: "full", settings: {} }),
+        occurrence("custom", "variants", { kind: "short", settings: {}, detail: "custom" }),
+      ]),
+    );
+    const index = new CompositionIndex();
+    assert.equal(compositionValidator()(base, [], base), null);
+    for (const [id, expected] of [
+      ["short", { kind: "short", settings: {}, detail: "preset", note: "follow-up" }],
+      ["full", { kind: "full", settings: { flag: true } }],
+      ["custom", { kind: "short", settings: {}, detail: "custom" }],
+    ]) {
+      const cold = projectComposition(base, id);
+      assert.deepEqual(index.project(base, id), cold);
+      assert.deepEqual(cold[0].values, expected);
+      assert.deepEqual(cold[0].missing, []);
+    }
+  }
+}
+
+function cyclicDefaults() {
+  const base = table(
+    doc([
+      definition("cyclic", [
+        field("settings", "settings", object({ flag: { type: "boolean" } }, [])),
+        field(
+          "flag",
+          "settings.flag",
+          { type: "boolean", default: true },
+          { when: { path: "settings", equals: {} } },
+        ),
+      ]),
+      occurrence("answer", "cyclic", { settings: {} }),
+    ]),
+  );
+  const cold = projectComposition(base, "answer");
+  assert.deepEqual(cold[0].values, { settings: {} });
+  assert.deepEqual(new CompositionIndex().project(base, "answer"), cold);
+}
+
 const cases = {
   participant,
   cards,
@@ -798,6 +917,9 @@ const cases = {
   conditionalDefaults,
   renameDefaults,
   unusedBindings,
+  renameConditions,
+  defaultsAfterPruning,
+  cyclicDefaults,
 };
 const selected = process.argv[2];
 if (selected === undefined) for (const run of [participant, cards, schedule, incremental]) run();
