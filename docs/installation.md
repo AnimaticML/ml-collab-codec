@@ -8,21 +8,28 @@ repository <https://github.com/AnimaticML/ml-collab-codec> and build it once.
 ```sh
 git clone https://github.com/AnimaticML/ml-collab-codec.git vendor/ml-collab-codec
 git -C vendor/ml-collab-codec checkout <commit>
-cd vendor/ml-collab-codec && bun install --frozen-lockfile && bun run build
+(
+  cd vendor/ml-collab-codec &&
+    bun install --frozen-lockfile &&
+    bun run build &&
+    bun pm pack --filename ml-collab-codec.tgz
+)
 ```
 
-Then depend on the checkout by path from your application:
+In the application's `package.json`, point the dependency at the local archive
+and run `bun install` in the application directory.
 
 ```json
-{ "dependencies": { "ml-collab-codec": "file:vendor/ml-collab-codec" } }
+{ "dependencies": { "ml-collab-codec": "file:vendor/ml-collab-codec/ml-collab-codec.tgz" } }
 ```
 
-A Git submodule or a workspace member works the same way: build it once with
-`bun install --frozen-lockfile && bun run build`, then depend on it by path. The package
-exports one ESM entry (`dist/index.js`) with declarations (`dist/types/index.d.ts`); a
-checkout without `dist/` has not been built yet. `tests/acceptance/mr-distribution.test.ts`
-exercises exactly this recipe from a clean clone of the current commit, with a separate
-consumer on Node and Bun and a TypeScript consumer that uses only the declarations.
+A Git submodule can supply the pinned checkout for the same build and pack commands.
+The application install resolves the built library and its runtime dependency. The
+frozen install in the checkout supplies the development tools used to build it.
+The archive exports one ESM entry (`dist/index.js`) and TypeScript declarations
+(`dist/types/index.d.ts`). Rebuild and repack when updating the pinned commit.
+`tests/acceptance/mr-distribution.test.ts` builds and packs a clean clone and checks
+the installed package in a separate consumer on Node, Bun, and TypeScript.
 
 ## Runtimes
 

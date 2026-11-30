@@ -1053,8 +1053,9 @@ print credentials (MR14–MR18).
 
 ### 19.7. Distribution and delivery
 
-A pinned commit is consumed by clone, frozen install, build, and a path dependency; this
-is tested from a clean clone (MR41). `engines` states the tested runtimes (Node ≥ 20.11,
+A pinned commit is consumed by clone, frozen install, build, and local package archive.
+A separate consumer installs the archive and its runtime dependency. MR41 tests this
+sequence from a clean clone. `engines` states the tested runtimes (Node ≥ 20.11,
 Bun ≥ 1.2.5). Guides in `docs/` contain executed programs (MR42); benchmarks record medians
 and p95s with validation and history on (MR43); `reports/` holds the evidence (MR44).
 

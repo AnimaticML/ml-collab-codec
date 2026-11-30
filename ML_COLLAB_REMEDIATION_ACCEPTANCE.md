@@ -184,7 +184,7 @@ Interrupt stage/publish/prune separately, including after another host acquires 
 
 ### MR41 — Clean pinned-Git consumer
 
-Build/use a fixed commit from a new consumer directory with no prebuilt dist, ambient library node_modules or private-source imports. Execute public API and type-consumer tests via the documented checkout/workspace/submodule build recipe. Verify package exports and Node/Bun version claims. No npm account/token/publishing is part of acceptance.
+Build/use a fixed commit from a new consumer directory with no prebuilt dist, ambient library node_modules or private-source imports. Execute public API and type-consumer tests via the documented pinned checkout build and local archive recipe. Verify that the consumer installs only the library and its runtime dependency, and check the package exports and Node/Bun version claims. No npm account/token/publishing is part of acceptance.
 
 ### MR42 — Runnable consumer documentation
 

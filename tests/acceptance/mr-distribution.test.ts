@@ -1,12 +1,35 @@
 import { describe, expect, test } from "bun:test";
-import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { root } from "../support/built.ts";
 
-const run = (cwd: string, command: string, args: string[]): string =>
-  execFileSync(command, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+function run(cwd: string, command: string, args: string[], timeout = 30_000): string {
+  const result = spawnSync(command, args, {
+    cwd,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    timeout,
+    killSignal: "SIGKILL",
+  });
+  if (result.error !== undefined || result.status !== 0) {
+    const reason = result.error?.message ?? `exit ${result.status ?? result.signal}`;
+    throw new Error(
+      `${command} ${args.join(" ")} in ${cwd}: ${reason}
+${result.stdout ?? ""}${result.stderr ?? ""}`,
+    );
+  }
+  return result.stdout;
+}
 
 /** `major.minor.patch` ≥ the lower bound of a `>=x.y[.z]` range. */
 function satisfies(version: string, range: string): boolean {
@@ -23,14 +46,14 @@ describe("MR41 clean pinned-Git consumer", () => {
   test("MR41 A fixed commit builds from a clean checkout and serves a separate consumer", () => {
     const work = mkdtempSync(join(tmpdir(), "ml-collab-git-"));
     try {
-      // The documented recipe: clone a pinned commit, install from the lockfile, build.
+      // The documented recipe: clone, install from the lockfile, build, and pack.
       const sha = run(root, "git", ["rev-parse", "HEAD"]).trim();
       const lib = join(work, "ml-collab-codec");
       run(work, "git", ["clone", "--quiet", "--no-local", root, lib]);
       run(lib, "git", ["checkout", "--quiet", sha]);
       expect(existsSync(join(lib, "dist"))).toBe(false);
       expect(existsSync(join(lib, "node_modules"))).toBe(false);
-      run(lib, "bun", ["install", "--frozen-lockfile"]);
+      run(lib, "bun", ["install", "--frozen-lockfile"], 60_000);
       run(lib, "bun", ["run", "build"]);
       const manifest = JSON.parse(readFileSync(join(lib, "package.json"), "utf8")) as {
         exports: { ".": { import: string; types: string } };
@@ -41,7 +64,9 @@ describe("MR41 clean pinned-Git consumer", () => {
       // Version claims match the runtimes this suite actually executes.
       expect(satisfies(run(root, "node", ["--version"]).trim(), manifest.engines.node)).toBe(true);
       expect(satisfies(Bun.version, manifest.engines.bun)).toBe(true);
-      // A separate consumer depends on the checkout by path, never on private sources.
+      const archive = "ml-collab-codec.tgz";
+      run(lib, "bun", ["pm", "pack", "--filename", archive]);
+      // The consumer installs the built artifact with its runtime dependency.
       const consumer = join(work, "consumer");
       cpSync(resolve(root, "tests/fixtures/consumer-types"), consumer, { recursive: true });
       writeFileSync(
@@ -50,10 +75,17 @@ describe("MR41 clean pinned-Git consumer", () => {
           name: "consumer",
           private: true,
           type: "module",
-          dependencies: { "ml-collab-codec": `file:${lib}` },
+          dependencies: { "ml-collab-codec": `file:${join(lib, archive)}` },
         }),
       );
-      run(consumer, "bun", ["install"]);
+      run(consumer, "bun", ["install"], 25_000);
+      const modules = join(consumer, "node_modules");
+      expect(
+        readdirSync(modules)
+          .filter((name) => !name.startsWith("."))
+          .sort(),
+      ).toEqual(["@cfworker", "ml-collab-codec"]);
+      expect(readdirSync(join(modules, "@cfworker"))).toEqual(["json-schema"]);
       const script = readFileSync(
         resolve(root, "tests/fixtures/consumer-check.mjs"),
         "utf8",
