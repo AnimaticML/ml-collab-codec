@@ -1,9 +1,25 @@
 # Agent instructions
 
+## Shared agent workflow
+
+Work directly on `main` using trunk-based development. Do not create task branches or use pull requests as the delivery path. Preserve unrelated work. Synchronize with `origin/main`, validate the integrated changes with the applicable repository checks, commit and push directly to `origin/main` without force. If the remote advances, reconcile, rerun affected checks and retry. Verify the commit is reachable from remote `main`. Respect branch protection and report any exact publication blocker and unpublished commit.
+
+### Developer
+
+Implement the assignment given directly by the owner or in GitHub Issues. Read the current issue body, linked requirements and any blockers before starting issue work. Continue into subsequent ready tasks only within an explicitly assigned autonomous scope. Observe any applicable acceptance gates. For a bounded assignment, recommend the next task when there is a useful one.
+
+Write the delivery summary for someone who has not followed the task or its implementation. Explain the problem, why it mattered and how it fits into the larger goal when applicable. Describe what changed, the key decisions and their rationale, and any remaining gaps. Give concrete steps to verify the outcome, with the entry point or artifact and expected result. Report which checks actually ran, their results, any unverified boundaries, and the published commit. For issue work, record the outcome and verification evidence in the issue.
+
+### Reviewer
+
+Check the delivered behavior against the assignment, acceptance criteria and relevant contracts. Report what you verified and where evidence is missing. Search existing GitHub Issues before recording actionable findings. Update the matching issue or open a new issue for a bounded outcome.
+
+Write each issue so a developer can pick it up without the review conversation. Explain the current behavior and evidence, why the task matters, the expected outcome and scope, key decisions already made, and any decisions delegated to the implementer. Include concrete acceptance checks with expected results. Link real blockers and explain what they prevent. Record required sequencing in the affected issues or the repository's existing plan when it matters. Avoid ranking independent work by default.
+
 ## Deliverable and authority
 
-Build the reusable library described in `SPEC.md`. This is an implementation task,
-not a request for another architecture proposal. All repository-facing prose,
+`SPEC.md` describes the reusable library. Apply its accepted contracts to the current
+assignment. All repository-facing prose,
 identifiers, diagnostics, tests, and comments should be English; multilingual text
 fixtures are intentional.
 
@@ -31,16 +47,13 @@ Do not depend on access to old chats. Do not require private Docong files, the
 AnimaticML fork, a production server, or API keys to make progress on the core.
 When an optional reference is unavailable, record that limitation and continue.
 
-## First session
+## Start an assignment
 
-1. Inspect the working tree and existing instructions. Preserve unrelated changes.
-2. Install with Bun, commit the real lockfile, and make the scaffold tools run.
-3. Read the pinned old code and tests in REFERENCES. Record keep/change decisions
-   in SPEC's legacy section. Do not copy old bugs into the new implementation.
-4. Resolve delegated decisions in SPEC's decision table with short reasons and
-   acceptance examples. Technical decisions are delegated: choose, test, proceed;
-   do not ask the owner to approve every internal type or package.
-5. Start the first failing codec/normalization tests and implement a vertical slice.
+Inspect current `main` and preserve unrelated changes. Use the existing Bun setup
+and lockfile. Identify the affected acceptance IDs and inspect their tests before
+changing behavior. Consult `REFERENCES.md` when legacy behavior is relevant.
+Resolve delegated technical decisions in the owning specification when they change a
+public contract, with short reasons and acceptance examples.
 
 Choose the smallest coherent design that can pass the required rich-text, numeric,
 invariant, and hidden-region scenarios. Do not silently replace OT with whole-node
@@ -127,7 +140,7 @@ delivery, rejection, undo/redo, and reconnect run with fixed small seeds in norm
 `PROPERTY_SEED_START`, `PROPERTY_STEPS`). Keep minimized counterexamples as pinned
 regressions with their seed and explanation.
 
-## Implementation order
+## Library baseline milestones
 
 A. Codec, normalization, schema profile, diagnostics, and local-file round-trip.
 B. IDs, addressing, atomic application, identity-aware diff, and value/delta rules.
@@ -143,30 +156,29 @@ identity-aware diff, honest provider exports, snapshot join and session restore,
 checkpoints, async host, async derived propagation, pair-matrix/generator/simulation/
 fault-injection OT evidence, pinned-Git consumption, and executed consumer docs.
 
-These are milestones, not permission to stop at A or B. Work through required scope.
-Steps may overlap where dependencies make that more efficient. Do not finish with
-only README/SPEC changes or claim the first two-client demo proves full correctness.
+Use these milestones to locate the relevant contracts and evidence. The current
+assignment determines the work scope.
 
-## Delivery
+## Library baseline acceptance
 
-The final repository must include working source, tests, README/API usage, updated
+The library baseline includes working source, tests, README/API usage, updated
 SPEC decisions, reproducible commands, synthetic fixtures, and runnable headless
 examples for rich text, numeric board edits, and a hidden-hand game. No polished UI
 is required. A minimal trusted HTML bootstrap is part of the container example, not
 a generic renderer framework.
 
-Run `bun run check` from a clean dependency install. Integrate package/runtime checks
+For library baseline acceptance, run `bun run check` from a clean dependency install. Integrate package/runtime checks
 into it when implemented. Run the larger property budget separately. Report exact
 commands, exit results, scenario coverage, runtime versions, known limitations, and
 provider live-probe status. Coverage percentages and fuzz seeds are evidence, not
 universal mathematical claims. Keep unavailable live tests visibly skipped.
 
-Before declaring completion: no baseline TODO/skip/focus, no fake source entry, no
-unused implementation branch, no unreviewed suppressions, no missing required demo,
+Before declaring library baseline acceptance, verify there is no baseline TODO/skip/focus,
+fake source entry, unused implementation path, no unreviewed suppressions, no missing required demo,
 and no dependency on server/history for local file opening. The owner selected
 Apache-2.0 and a public GitHub repository; npm publishing (removing `"private": true`)
-still needs a separate owner decision. Do not push to
-an unspecified remote, publish a package, or modify the legacy reference repository.
+still needs a separate owner decision. The development remote is
+`AnimaticML/ml-collab-codec`. Keep the legacy reference repository read-only.
 
 ## Consumer documentation lifecycle
 
