@@ -110,8 +110,9 @@ occurrences. The authority checks all of them against the new definition.
 `planCompositionRename` renames one path segment under its existing parent. It
 updates declaration paths, matching conditions, object defaults, and supplied values
 in the selected scope. A condition comparing a containing object has the renamed
-member updated in its comparison value.
-It rejects collisions and becomes stale if an affected occurrence changes its definition
+member updated in its comparison value. Object-valued `const` and `enum` literals
+in the containing contracts migrate with the renamed member.
+The planner rejects collisions and becomes stale if an affected occurrence changes its definition
 or scope. Scope names, collection mount paths, labels, and
 cross-document paths have their own identities and policies.
 

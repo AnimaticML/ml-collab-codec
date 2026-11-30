@@ -36,3 +36,6 @@ test("C22 Nested renames preserve object-valued conditions and undo restores the
 test("C23 Pruning nested defaults can activate other defaults", () => run("defaultsAfterPruning"));
 test("C23 Oscillating conditional defaults retain removal-only behavior", () =>
   run("cyclicDefaults"));
+
+test("C22 Nested renames preserve object const and enum constraints", () =>
+  run("renameSchemaLiterals"));

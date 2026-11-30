@@ -1,6 +1,6 @@
 import type { Table } from "../core/table.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
-import { isJsonObject } from "../core/types.ts";
+import { isJsonArray, isJsonObject } from "../core/types.ts";
 import { fail, segments } from "./native.ts";
 import type { ActionRead } from "../core/action-guards.ts";
 import { planSemanticAction } from "./actions.ts";
@@ -25,6 +25,28 @@ function renameValues(
   return { ...remaining, [newName]: value };
 }
 
+function renameContractLiterals(
+  schema: JsonObject,
+  parent: readonly string[],
+  oldName: string,
+  newName: string,
+): JsonObject {
+  for (const keyword of ["default", "const"]) {
+    const literal = schema[keyword];
+    if (!isJsonObject(literal)) continue;
+    const renamed = renameValues(literal, parent, oldName, newName);
+    if (renamed !== literal) schema = { ...schema, [keyword]: renamed };
+  }
+  const choices = schema["enum"];
+  if (!isJsonArray(choices)) return schema;
+  const renamed = choices.map((literal) =>
+    isJsonObject(literal) ? renameValues(literal, parent, oldName, newName) : literal,
+  );
+  return renamed.some((literal, i) => literal !== choices[i])
+    ? { ...schema, enum: renamed }
+    : schema;
+}
+
 function renameContract(
   schema: JsonObject,
   keys: readonly string[],
@@ -33,11 +55,7 @@ function renameContract(
 ): JsonObject {
   const [key, ...rest] = keys;
   if (key === undefined) return schema;
-  const fallback = schema["default"];
-  if (isJsonObject(fallback)) {
-    const renamed = renameValues(fallback, keys.slice(0, -1), oldName, newName);
-    if (renamed !== fallback) schema = { ...schema, default: renamed };
-  }
+  schema = renameContractLiterals(schema, keys.slice(0, -1), oldName, newName);
   const properties = schema["properties"];
   if (!isJsonObject(properties) || !Object.hasOwn(properties, key)) return schema;
   const next = properties[key];

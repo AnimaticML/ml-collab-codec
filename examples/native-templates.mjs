@@ -906,6 +906,62 @@ function cyclicDefaults() {
   assert.deepEqual(new CompositionIndex().project(base, "answer"), cold);
 }
 
+function renameSchemaLiterals() {
+  for (const keyword of ["const", "enum"]) {
+    const allowed = { name: "Ada", city: "London" };
+    const literals = keyword === "const" ? allowed : [allowed, { name: "Lin" }, { city: "Paris" }];
+    const additional = keyword === "enum" ? [{ name: "Lin" }, { city: "Paris" }] : [];
+    const template = definition("form", [
+      field("person", "person", {
+        ...object({ name: string, city: string }, []),
+        [keyword]: literals,
+      }),
+    ]);
+    const base = table(
+      doc([
+        template,
+        ...[allowed, ...additional].map((person, i) =>
+          occurrence(`answer-${i}`, "form", { person }),
+        ),
+      ]),
+    );
+    const authority = Authority.create("literals", "epoch", base, {
+      schema: profile,
+      validators: [compositionValidator()],
+    });
+    const editor = join(authority, "editor");
+    assert.deepEqual(projectComposition(base, "answer-0")[0].values, { person: allowed });
+    const action = submitSemanticPlan(
+      editor,
+      planCompositionRename(editor.getSnapshot().table, "form", "form", "person.name", "alias"),
+    );
+    const receipt = submit(authority, editor);
+    assert.equal(receipt.outcome, "applied", receipt.reason);
+    const renamed = authority.getTable();
+    const migrated = { alias: "Ada", city: "London" };
+    const choices = [
+      migrated,
+      ...(keyword === "enum" ? [{ alias: "Lin" }, { city: "Paris" }] : []),
+    ];
+    assert.deepEqual(
+      renamed.get("person").props.contract[keyword],
+      keyword === "const" ? migrated : choices,
+    );
+    for (const [i, person] of choices.entries())
+      assert.deepEqual(projectComposition(renamed, `answer-${i}`)[0].values, { person });
+    editor.transact((draft) => draft.set("answer-0", ["values", "person", "alias"], "Outside"));
+    const outside = submit(authority, editor);
+    assert.equal(outside.outcome, "rejected");
+    assert.match(outside.reason, /^answer-0\.person: /);
+    assert.equal(editor.undo(action.group).status, "requested");
+    assert.equal(submit(authority, editor).outcome, "applied");
+    const restored = authority.getTable();
+    assert.deepEqual(restored.get("person").props.contract[keyword], literals);
+    for (const [i, person] of [allowed, ...additional].entries())
+      assert.deepEqual(projectComposition(restored, `answer-${i}`)[0].values, { person });
+  }
+}
+
 const cases = {
   participant,
   cards,
@@ -920,6 +976,7 @@ const cases = {
   renameConditions,
   defaultsAfterPruning,
   cyclicDefaults,
+  renameSchemaLiterals,
 };
 const selected = process.argv[2];
 if (selected === undefined) for (const run of [participant, cards, schedule, incremental]) run();
