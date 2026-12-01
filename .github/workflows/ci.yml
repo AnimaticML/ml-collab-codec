@@ -17,3 +17,23 @@ jobs:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
       - run: bun run check
+
+  node-floor:
+    name: Node 20.11.0 runtime and packed consumer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20.11.0"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - name: Verify runtime versions
+        run: |
+          node --version
+          bun --version
+          test "$(node --version)" = v20.11.0
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: bun test tests/acceptance/q.test.ts tests/acceptance/mr-distribution.test.ts

@@ -51,7 +51,7 @@ upgrade through the public package import, with Node, Bun, and TypeScript checks
 | Runtime    | Status                                                                      |
 | ---------- | --------------------------------------------------------------------------- |
 | Bun        | ≥ 1.2.5 (development and test runner)                                       |
-| Node       | ≥ 20.11 (the built package is executed on 20.11 in tests)                   |
+| Node       | ≥ 20.11 (CI tests the built runtime and packed consumer on 20.11.0)         |
 | Browsers   | the core has no DOM dependency; a manual Chromium check exists, not CI      |
 | TypeScript | declarations checked with 5.9 under `strict` + `exactOptionalPropertyTypes` |
 
