@@ -12,24 +12,39 @@ git -C vendor/ml-collab-codec checkout <commit>
   cd vendor/ml-collab-codec &&
     bun install --frozen-lockfile &&
     bun run build &&
-    bun pm pack --filename ml-collab-codec.tgz
+    bun pm pack --filename "ml-collab-codec-$(git rev-parse HEAD).tgz"
 )
 ```
 
-In the application's `package.json`, point the dependency at the local archive
-and run `bun install` in the application directory.
+In the application's `package.json`, use the archive path with the full commit SHA
+printed by `git -C vendor/ml-collab-codec rev-parse HEAD`. Then run `bun install`
+in the application directory.
 
 ```json
-{ "dependencies": { "ml-collab-codec": "file:vendor/ml-collab-codec/ml-collab-codec.tgz" } }
+{
+  "dependencies": {
+    "ml-collab-codec": "file:vendor/ml-collab-codec/ml-collab-codec-<commit-sha>.tgz"
+  }
+}
 ```
 
 A Git submodule can supply the pinned checkout for the same build and pack commands.
 The application install resolves the built library and its runtime dependency. The
 frozen install in the checkout supplies the development tools used to build it.
 The archive exports one ESM entry (`dist/index.js`) and TypeScript declarations
-(`dist/types/index.d.ts`). Rebuild and repack when updating the pinned commit.
-`tests/acceptance/mr-distribution.test.ts` builds and packs a clean clone and checks
-the installed package in a separate consumer on Node, Bun, and TypeScript.
+(`dist/types/index.d.ts`).
+
+### Upgrade an existing consumer
+
+Check out the new pinned commit and repeat the frozen install, build, and pack
+commands above. Change the application's `file:` dependency to the archive with
+the new commit SHA and run `bun install`. Keep the existing consumer lockfile and
+`node_modules`. Bun can reuse the installed build when only the contents at an
+unchanged archive path change. Update the path even when the package version is
+the same.
+
+`tests/acceptance/mr-distribution.test.ts` verifies a clean install and an in-place
+upgrade through the public package import, with Node, Bun, and TypeScript checks.
 
 ## Runtimes
 
