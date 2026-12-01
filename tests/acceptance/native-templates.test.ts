@@ -50,3 +50,6 @@ test("R32 Guarded occurrence membership respects restricted views", () =>
 
 test("C22 A pending rename without an occurrence membership guard must be replanned", () =>
   run("oldMembershipPlan", "tests/fixtures/native-template-rename.mjs"));
+
+test("C22 Renames reject destinations declared in containing object contracts", () =>
+  run("declaredDestination", "tests/fixtures/native-template-rename.mjs"));

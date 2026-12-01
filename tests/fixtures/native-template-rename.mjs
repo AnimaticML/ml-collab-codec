@@ -10,8 +10,10 @@ import {
   createAllocator,
   decodeDocumentJson,
   defineDocumentSchema,
+  inferComposition,
   planCompositionRename,
   projectComposition,
+  resolveCompositionPath,
   submitSemanticPlan,
   toTable,
 } from "ml-collab-codec";
@@ -225,6 +227,52 @@ function restrictedMembership() {
   });
 }
 
-const cases = { compoundContracts, occurrenceMembership, oldMembershipPlan, restrictedMembership };
+function declaredDestination() {
+  const template = definition("template", object({ alias: string }, []));
+  template.content.push(
+    {
+      tag: "compositionField",
+      id: "name",
+      props: { scope: "form", path: "person.name", contract: string },
+    },
+    {
+      tag: "compositionField",
+      id: "other-person",
+      props: { scope: "other", path: "person", contract: object({ fresh: string }) },
+    },
+  );
+  const other = occurrence("other", "Lin", "template", "other");
+  other.props.values = { person: { fresh: "Lin" } };
+  const authority = create(template, occurrence("first", "Ada"), other);
+  const editor = join(authority, "alice");
+  const before = editor.getSnapshot().table;
+  const model = inferComposition(before, "template");
+  assert.ok(resolveCompositionPath(model, "form", "person.name"));
+  assert.ok(resolveCompositionPath(model, "form", "person.alias"));
+  assert.ok(resolveCompositionPath(model, "other", "person.fresh"));
+
+  assert.throws(() => plan(editor), /person\.alias: semantic path already exists/);
+  assert.equal(authority.getRevision(), 0);
+  assert.equal(editor.nextRequest(), undefined);
+  submitSemanticPlan(
+    editor,
+    planCompositionRename(before, "template", "form", "person.name", "fresh"),
+  );
+  assert.equal(submit(authority, editor).outcome, "applied");
+  assert.deepEqual(projectComposition(authority.getTable(), "first")[0].values, {
+    person: { fresh: "Ada" },
+  });
+  assert.deepEqual(projectComposition(authority.getTable(), "other")[0].values, {
+    person: { fresh: "Lin" },
+  });
+}
+
+const cases = {
+  compoundContracts,
+  occurrenceMembership,
+  oldMembershipPlan,
+  restrictedMembership,
+  declaredDestination,
+};
 cases[process.argv[2]]();
 console.log("NATIVE_TEMPLATES_OK");

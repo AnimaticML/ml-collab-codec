@@ -1,3 +1,4 @@
+import { getAtPath } from "../core/json-path.ts";
 import type { Table } from "../core/table.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
 import { isJsonArray, isJsonObject } from "../core/types.ts";
@@ -127,6 +128,12 @@ export function planCompositionRename(
     const { path, contract } = field.props;
     if (field.props["scope"] !== scope || typeof path !== "string") continue;
     if (below(path, destination)) fail(id, "semantic path already exists");
+    if (isJsonObject(contract) && below(destination, path)) {
+      const nested = destination.slice(path.length + 1).split(".");
+      const property = nested.flatMap((key) => ["properties", key]);
+      if (getAtPath(contract, property) !== undefined)
+        fail(destination, "semantic path already exists");
+    }
     if (below(path, from))
       writes.push({ node: id, property: "path", value: destination + path.slice(from.length) });
     const when = field.props["when"];
