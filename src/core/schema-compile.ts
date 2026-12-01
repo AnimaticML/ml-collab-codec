@@ -1,9 +1,9 @@
-import type { JsonObject } from "./types.ts";
+import type { JsonObject, JsonValue } from "./types.ts";
 import { type Diagnostic, DiagnosticError, diag } from "./diagnostics.ts";
 import type { AdditionalPolicy, PropertySchema } from "./schema.ts";
 import { SCHEMA_LIMITS } from "./schema-definition.ts";
 import { checkKeywords, isRecord } from "./schema-keywords.ts";
-import { standardDiagnostics, withDefinitions } from "./schema-standard.ts";
+import { matchesStandardSchema, standardDiagnostics, withDefinitions } from "./schema-standard.ts";
 
 type Raw = Readonly<Record<string, unknown>>;
 type Mutable = Record<string, unknown>;
@@ -11,6 +11,29 @@ type Mutable = Record<string, unknown>;
 const PRIMITIVE_ITEMS = new Set(["string", "number", "integer", "boolean"]);
 const REF_SIBLINGS = new Set(["$ref", "$comment", "title", "description", "deprecated"]);
 const DEF_REF = /^#\/\$defs\/([^/~]+)$/;
+
+interface ReferenceBranch {
+  readonly standard: JsonObject;
+  readonly descriptor: PropertySchema;
+}
+
+const referenceBranches = new WeakMap<PropertySchema, readonly ReferenceBranch[]>();
+
+/** Select a unique oneOf branch without changing the compiled normalization descriptor. */
+export function selectReferenceBranch(
+  schema: PropertySchema,
+  value: JsonValue,
+): PropertySchema | undefined {
+  const branches = referenceBranches.get(schema);
+  if (branches === undefined) return undefined;
+  let selected: PropertySchema | undefined;
+  for (const branch of branches) {
+    if (!matchesStandardSchema(branch.standard, value)) continue;
+    if (selected !== undefined) return undefined;
+    selected = branch.descriptor;
+  }
+  return selected;
+}
 
 /** Compiles JSON Schema property schemas into shared descriptors; collects every diagnostic. */
 export class SchemaCompiler {
@@ -34,7 +57,11 @@ export class SchemaCompiler {
         continue;
       }
       const compiled = this.compile(raw, `$defs.${name}`, 0);
-      Object.assign(this.placeholders.get(name) ?? {}, compiled);
+      const placeholder = this.placeholders.get(name);
+      if (placeholder === undefined) continue;
+      Object.assign(placeholder, compiled);
+      const branches = referenceBranches.get(compiled);
+      if (branches !== undefined) referenceBranches.set(placeholder, branches);
     }
   }
 
@@ -134,7 +161,16 @@ export class SchemaCompiler {
         this.diagnostics.push(
           diag("invalidSchema", `${path}.${key}`, `${key} needs at least one schema`),
         );
-      branches.forEach((branch, i) => this.compile(branch, `${path}.${key}[${i}]`, depth + 1));
+      const probes: ReferenceBranch[] = [];
+      branches.forEach((branch: unknown, i) => {
+        const descriptor = this.compile(branch, `${path}.${key}[${i}]`, depth + 1);
+        if (key === "oneOf" && !Array.isArray(raw["anyOf"]) && isRecord(branch))
+          probes.push({
+            standard: withDefinitions(branch as JsonObject, this.defs as JsonObject),
+            descriptor,
+          });
+      });
+      if (probes.length > 0) referenceBranches.set(out, probes);
     }
     out["variants"] = true;
   }

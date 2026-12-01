@@ -86,8 +86,12 @@ is derived from the occurrence and owner IDs. Fixed fragment IDs are local sourc
 identities and can repeat across projections. Use `copyCompositionFragment` with a
 fresh allocator before inserting copies as ordinary host nodes. It remaps structural
 IDs and supported schema-declared internal reference keys and preserves external
-keys. Reference annotations nested in an opaque schema variant are outside that
-copy helper's supported subset.
+keys. For a `oneOf` value, the copy helper uses JSON Schema validation of the
+original value to select a unique branch and reads nested reference annotations
+from that branch. Values with zero or multiple matching branches, `anyOf` values,
+and schemas that combine `oneOf` and `anyOf` at the same level stay opaque to
+nested reference discovery. Copying does not change how the codec normalizes
+or validates compound values.
 
 Install `compositionValidator` with the host schema at authority admission. The
 same validator can check an independently opened native document by passing the

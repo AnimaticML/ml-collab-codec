@@ -46,6 +46,10 @@ function validatorFor(schema: JsonObject): Validator {
   return created;
 }
 
+export function matchesStandardSchema(schema: JsonObject, value: JsonValue): boolean {
+  return validatorFor(schema).validate(value).valid;
+}
+
 /** `#/a/0/b` → `.a[0].b` appended to the caller's diagnostic path. */
 function pointerToPath(base: string, pointer: string): string {
   const segments = pointer.replace(/^#\/?/, "");
