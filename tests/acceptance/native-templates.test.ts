@@ -53,3 +53,6 @@ test("C22 A pending rename without an occurrence membership guard must be replan
 
 test("C22 Renames reject destinations declared in containing object contracts", () =>
   run("declaredDestination", "tests/fixtures/native-template-rename.mjs"));
+
+test("C22 Renames reject destinations declared in object schema branches", () =>
+  run("branchDestination", "tests/fixtures/native-template-rename.mjs"));

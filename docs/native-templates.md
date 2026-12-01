@@ -113,8 +113,9 @@ in the selected scope. A condition comparing a containing object has the renamed
 member updated in its comparison value. Object-valued `const` and `enum` literals
 in the containing contracts migrate with the renamed member, including contracts
 nested in `oneOf` and `anyOf` branches. The planner rejects destinations already
-declared by a field or a containing object contract in the selected scope. It
-captures the set of occurrence IDs for the selected definition and scope. A concurrent edit
+declared by a field or a containing object contract in the selected scope, including
+properties inside `oneOf` and `anyOf` branches. It captures the set of occurrence
+IDs for the selected definition and scope. A concurrent edit
 that changes membership makes the plan stale, while an insertion in another scope
 or definition leaves the plan valid. Pending rename plans generated without
 this membership guard must be replanned. Scope names, collection mount paths, labels, and

@@ -267,12 +267,67 @@ function declaredDestination() {
   });
 }
 
+function branchDestination() {
+  for (const keyword of ["oneOf", "anyOf"]) {
+    for (const nesting of [false, true]) {
+      const branch = { type: "object", properties: { alias: { ...string, minLength: 3 } } };
+      const person = { ...object({ name: string }, []), [keyword]: [branch] };
+      const contract = nesting ? object({ address: person }) : person;
+      const prefix = nesting ? "person.address" : "person";
+      const values = (name, input) => ({
+        person: nesting ? { address: { [name]: input } } : { [name]: input },
+      });
+      const template = definition("template", contract);
+      template.content.push(
+        ...definition("template", object({ fresh: string }), ["other"]).content,
+      );
+      const first = occurrence("first", "Ada");
+      first.props.values = values("name", "Ada");
+      const other = occurrence("other", "Lin", "template", "other");
+      other.props.values = { person: { fresh: "Lin" } };
+      const authority = create(template, first, other);
+      const editor = join(authority, "alice");
+      const base = authority.getTable();
+      const rename = (name) =>
+        planCompositionRename(
+          editor.getSnapshot().table,
+          "template",
+          "form",
+          `${prefix}.name`,
+          name,
+        );
+
+      assert.throws(() => rename("alias"), /semantic path already exists/);
+      assert.equal(editor.nextRequest(), undefined);
+      assert.equal(authority.getRevision(), 0);
+      assert.deepEqual(authority.getTable().get("template-form").props.contract, contract);
+      assert.deepEqual(
+        projectComposition(authority.getTable(), "first")[0].values,
+        values("name", "Ada"),
+      );
+      assert.equal(authority.getTable(), base);
+
+      submitSemanticPlan(editor, rename("fresh"));
+      const receipt = submit(authority, editor);
+      assert.equal(receipt.outcome, "applied", receipt.reason);
+      const updated = authority.getTable();
+      assert.deepEqual(projectComposition(updated, "first")[0].values, values("fresh", "Ada"));
+      assert.deepEqual(projectComposition(updated, "other")[0].values, other.props.values);
+      const migrated = updated.get("template-form").props.contract;
+      assert.deepEqual(nesting ? migrated.properties.address[keyword] : migrated[keyword], [
+        branch,
+      ]);
+    }
+  }
+}
+
 const cases = {
   compoundContracts,
   occurrenceMembership,
   oldMembershipPlan,
   restrictedMembership,
   declaredDestination,
+  branchDestination,
 };
 cases[process.argv[2]]();
 console.log("NATIVE_TEMPLATES_OK");

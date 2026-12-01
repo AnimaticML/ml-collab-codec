@@ -49,6 +49,27 @@ function renameContractLiterals(
     : schema;
 }
 
+const branchKeywords = ["oneOf", "anyOf"] as const;
+
+function declaresProperty(schema: JsonObject, path: readonly string[]): boolean {
+  const [key, ...rest] = path;
+  if (key === undefined) return false;
+  const member = getAtPath(schema, ["properties", key]);
+  if (
+    rest.length === 0
+      ? member !== undefined
+      : isJsonObject(member) && declaresProperty(member, rest)
+  )
+    return true;
+  return branchKeywords.some((keyword) => {
+    const branches = schema[keyword];
+    return (
+      isJsonArray(branches) &&
+      branches.some((branch) => isJsonObject(branch) && declaresProperty(branch, path))
+    );
+  });
+}
+
 function renameContract(
   schema: JsonObject,
   keys: readonly string[],
@@ -58,7 +79,7 @@ function renameContract(
   const [key, ...rest] = keys;
   if (key === undefined) return schema;
   schema = renameContractLiterals(schema, keys.slice(0, -1), oldName, newName);
-  for (const keyword of ["oneOf", "anyOf"]) {
+  for (const keyword of branchKeywords) {
     const branches = schema[keyword];
     if (!isJsonArray(branches)) continue;
     const renamed = branches.map((branch) =>
@@ -130,9 +151,7 @@ export function planCompositionRename(
     if (below(path, destination)) fail(id, "semantic path already exists");
     if (isJsonObject(contract) && below(destination, path)) {
       const nested = destination.slice(path.length + 1).split(".");
-      const property = nested.flatMap((key) => ["properties", key]);
-      if (getAtPath(contract, property) !== undefined)
-        fail(destination, "semantic path already exists");
+      if (declaresProperty(contract, nested)) fail(destination, "semantic path already exists");
     }
     if (below(path, from))
       writes.push({ node: id, property: "path", value: destination + path.slice(from.length) });
