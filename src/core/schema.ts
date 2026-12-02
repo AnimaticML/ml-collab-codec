@@ -75,6 +75,17 @@ export function getComponentSchema(
   return Object.hasOwn(profile.components, tag) ? profile.components[tag] : undefined;
 }
 
+/** Read a direct member of one schema, independent of its variant branches. */
+export function propertyMember(
+  schema: PropertySchema,
+  segment: string | number,
+): PropertySchema | undefined {
+  if (typeof segment === "number") return schema.items;
+  const declared = schema.properties?.[segment];
+  if (declared !== undefined && Object.hasOwn(schema.properties ?? {}, segment)) return declared;
+  return schema.additional?.kind === "schema" ? schema.additional.schema : undefined;
+}
+
 /** Descend a property path (object keys and array indexes) through descriptors. */
 export function propertyAtPath(
   root: PropertySchema | undefined,
@@ -83,17 +94,7 @@ export function propertyAtPath(
   let cursor = root;
   for (const segment of path) {
     if (cursor === undefined || cursor.variants === true) return undefined;
-    if (typeof segment === "number") cursor = cursor.items;
-    else {
-      const declared = cursor.properties?.[segment];
-      const additional = cursor.additional;
-      cursor =
-        declared !== undefined && Object.hasOwn(cursor.properties ?? {}, segment)
-          ? declared
-          : additional?.kind === "schema"
-            ? additional.schema
-            : undefined;
-    }
+    cursor = propertyMember(cursor, segment);
   }
   return cursor;
 }

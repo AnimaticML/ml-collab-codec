@@ -57,5 +57,8 @@ test("C22 Renames reject destinations declared in containing object contracts", 
 test("C22 Renames reject destinations declared in object schema branches", () =>
   run("branchDestination", "tests/fixtures/native-template-rename.mjs"));
 
-test("C23 Fragment copies remap reference roles in uniquely selected oneOf branches", () =>
+test("C23 Fragment copies combine common and uniquely selected oneOf reference roles", () =>
   run("copy", "tests/fixtures/native-template-copy.mjs"));
+
+test("C23 Projected bindings expose per-use activity from effective values", () =>
+  run("activity", "tests/fixtures/native-template-projection.mjs"));

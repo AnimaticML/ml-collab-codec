@@ -1,5 +1,5 @@
 import { canonicalJson } from "../core/change-codec.ts";
-import { getComponentSchema, propertyAtPath } from "../core/schema.ts";
+import { getComponentSchema, propertyMember } from "../core/schema.ts";
 import type { PropertySchema, SchemaProfile } from "../core/schema.ts";
 import { selectReferenceBranch } from "../core/schema-compile.ts";
 import type { ComponentNode, ContentItem, JsonObject, JsonValue } from "../core/types.ts";
@@ -59,34 +59,41 @@ function visitProps(
   schema: SchemaProfile,
   map: (role: "definition" | "reference", value: string) => string,
 ): JsonObject {
-  const visit = (value: JsonValue, descriptor: PropertySchema | undefined): JsonValue => {
-    let shape = descriptor;
-    let role = shape?.reference;
-    if (shape?.variants === true) {
-      const seen = new Set<PropertySchema>([shape]);
-      for (;;) {
-        const selected = selectReferenceBranch(shape, value);
-        if (selected === undefined || seen.has(selected)) break;
-        seen.add(selected);
-        if (role !== undefined && selected.reference !== undefined && role !== selected.reference)
+  const visit = (value: JsonValue, schemas: Set<PropertySchema>): JsonValue => {
+    const containers: PropertySchema[] = [];
+    let role: PropertySchema["reference"];
+    // A selected branch adds constraints and annotations to its containing schema.
+    for (const schema of schemas) {
+      if (schema.reference !== undefined) {
+        if (role !== undefined && role !== schema.reference)
           fail(node.id ?? node.tag, "conflicting reference roles in selected schema branch");
-        role ??= selected.reference;
-        shape = selected;
+        role = schema.reference;
       }
+      if (schema.variants === true) {
+        const selected = selectReferenceBranch(schema, value);
+        if (selected === undefined) continue;
+        schemas.add(selected);
+      }
+      containers.push(schema);
     }
     if (role !== undefined && typeof value === "string") return map(role, value);
-    if (isJsonArray(value))
-      return value.map((item, index) => visit(item, propertyAtPath(shape, [index])));
+    const visitMember = (item: JsonValue, key: string | number): JsonValue => {
+      const members = new Set<PropertySchema>();
+      for (const container of containers) {
+        const member = propertyMember(container, key);
+        if (member !== undefined) members.add(member);
+      }
+      return visit(item, members);
+    };
+    if (isJsonArray(value)) return value.map(visitMember);
     if (isJsonObject(value))
       return Object.fromEntries(
-        Object.entries(value).map(([key, item]) => [
-          key,
-          visit(item, propertyAtPath(shape, [key])),
-        ]),
+        Object.entries(value).map(([key, item]) => [key, visitMember(item, key)]),
       );
     return value;
   };
-  return record(visit(node.props, getComponentSchema(schema, node.tag)?.props));
+  const props = getComponentSchema(schema, node.tag)?.props;
+  return record(visit(node.props, new Set(props === undefined ? [] : [props])));
 }
 
 /** Copy a contiguous fragment, assigning fresh structural IDs and declared internal keys. */

@@ -27,6 +27,18 @@ const allocator = (prefix) => {
   return () => `${prefix}-${++next}`;
 };
 
+const validate = (schema, content) =>
+  value(
+    decodeDocumentJson(
+      {
+        schemaId: schema.id,
+        schemaVersion: schema.version,
+        root: { id: "board", tag: "board", props: {}, content },
+      },
+      schema,
+    ),
+  );
+
 for (const schema of [
   profile({ oneOf: branches }),
   profile({ $ref: "#/$defs/entry" }, { entry: { oneOf: branches } }),
@@ -41,18 +53,7 @@ for (const schema of [
     node("external", "link", "outside"),
     node("note", "note", "local"),
   ];
-  const validate = (content) =>
-    value(
-      decodeDocumentJson(
-        {
-          schemaId: schema.id,
-          schemaVersion: schema.version,
-          root: { id: "board", tag: "board", props: {}, content },
-        },
-        schema,
-      ),
-    );
-  const original = validate(input).root.content;
+  const original = validate(schema, input).root.content;
   const copies = ["first", "second"].map((prefix) =>
     copyCompositionFragment(original, schema, allocator(prefix)),
   );
@@ -60,12 +61,12 @@ for (const schema of [
     const [key] = keysOf(copy);
     assert.notEqual(key, "local");
     assert.deepEqual(keysOf(copy), [key, key, "outside", "local"]);
-    validate(copy);
+    validate(schema, copy);
   }
   const identities = [...original, ...copies.flat()].map(({ id }) => id);
   assert.equal(new Set(identities).size, identities.length);
   assert.notEqual(keysOf(copies[0])[0], keysOf(copies[1])[0]);
-  assert.deepEqual(original, validate(input).root.content);
+  assert.deepEqual(original, validate(schema, input).root.content);
 }
 
 const ambiguous = [entry("same", "definition"), entry("same", "reference")];
@@ -79,5 +80,52 @@ for (const [schema, kind] of [
   assert.notEqual(copy.id, original.id);
   assert.deepEqual(copy.props, original.props);
 }
+
+const commonEntry = (role, branchRole) => ({
+  ...object({ key: { ...string, "x-reference": role } }),
+  oneOf: [
+    {
+      ...object({
+        kind: { ...string, const: "selected" },
+        ...(branchRole === undefined ? {} : { key: { ...string, "x-reference": branchRole } }),
+      }),
+      additionalProperties: true,
+    },
+    { ...object({ kind: { ...string, const: "other" } }), additionalProperties: true },
+  ],
+  additionalProperties: true,
+});
+const commonProfile = (branchRole) =>
+  defineDocumentSchema({
+    id: "common-roles",
+    version: "1",
+    rootTag: "board",
+    components: {
+      board: component(object(), ["definition", "link", "note"]),
+      definition: component(object({ entry: commonEntry("definition", branchRole) })),
+      link: component(object({ entry: commonEntry("reference") })),
+      note: component(object({ entry: object({ kind: string, key: string }) })),
+    },
+  });
+const commonFragment = [
+  { ...node("def", "selected", "local"), tag: "definition" },
+  { ...node("internal", "selected", "local"), tag: "link" },
+  { ...node("external", "selected", "outside"), tag: "link" },
+  { ...node("note", "selected", "local"), tag: "note" },
+];
+for (const branchRole of [undefined, "definition"]) {
+  const schema = commonProfile(branchRole);
+  const original = validate(schema, commonFragment).root.content;
+  const copy = copyCompositionFragment(original, schema, allocator("common"));
+  const [key] = keysOf(copy);
+  assert.notEqual(key, "local");
+  assert.deepEqual(keysOf(copy), [key, key, "outside", "local"]);
+  assert.deepEqual(keysOf(original), ["local", "local", "outside", "local"]);
+  validate(schema, copy);
+}
+assert.throws(
+  () => copyCompositionFragment(commonFragment, commonProfile("reference"), allocator("conflict")),
+  /conflicting reference roles/,
+);
 
 console.log("NATIVE_TEMPLATES_OK");

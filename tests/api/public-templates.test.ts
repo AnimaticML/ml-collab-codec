@@ -70,6 +70,7 @@ test("Public composition types carry explicit paths, owners and guarded effects"
   const result: CompositionResult | undefined = projectComposition(table, "o", options)[0];
   const binding: ProjectedBinding | undefined = result?.bindings[0];
   expect(binding?.owner).toBe("o");
+  expect(binding?.active).toBe(true);
   expect(new CompositionIndex(options).project(table, "o")[0]).toEqual(result);
   expect(copyCompositionFragment(["unchanged"], profile, createAllocator())).toEqual(["unchanged"]);
   expect(compositionReviewKey(table, "d")).toContain("item");

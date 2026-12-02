@@ -12,6 +12,8 @@ export interface ProjectedBinding {
   readonly field: string;
   readonly path: string;
   readonly owner: string;
+  /** Whether this field use applies to the resolved variant. */
+  readonly active: boolean;
   readonly value: JsonValue | undefined;
 }
 
@@ -104,7 +106,7 @@ function projectVariantValues(
 
 function resultContent(
   fragment: readonly ContentItem[],
-  fields: readonly CompositionField[],
+  fields: ReadonlySet<CompositionField>,
   values: JsonObject,
 ): ContentItem[] {
   return fragment.flatMap((item): ContentItem[] => {
@@ -114,7 +116,6 @@ function resultContent(
     for (const field of fields) {
       if (item.id === undefined || field.target !== item.id || field.property === undefined)
         continue;
-      if (!active(field, values)) continue;
       const value = readPath(values, field.path);
       if (value === undefined) continue;
       if (field.property === "$include") {
@@ -161,18 +162,18 @@ export function prepareOccurrence(
     const values = normalizeValues(model, scope, raw, owner.id, (effective) =>
       projectVariantValues(raw, effective, uses, owner.id),
     );
+    const activeFields = new Set(fields.filter((field) => active(field, values)));
     const bindings = fields.map((field) => ({
       field: field.id,
       path: field.path,
       owner: owner.id,
+      active: activeFields.has(field),
       value: readPath(values, field.path),
     }));
-    const required = fields
-      .filter((field) => active(field, values))
-      .flatMap((field) => [
-        ...(field.required ? [field.path] : []),
-        ...(field.requiredMembers ?? []),
-      ]);
+    const required = [...activeFields].flatMap((field) => [
+      ...(field.required ? [field.path] : []),
+      ...(field.requiredMembers ?? []),
+    ]);
     const missing = [
       ...new Set(required.filter((path) => readPath(values, path) === undefined)),
     ].sort();
@@ -183,7 +184,7 @@ export function prepareOccurrence(
       values,
       bindings,
       missing,
-      content: resultContent(fragment, fields, values),
+      content: resultContent(fragment, activeFields, values),
     };
     const diagnostic = missing.length === 0 ? options.validateResult?.(result) : null;
     if (diagnostic != null) fail(owner.id, diagnostic);

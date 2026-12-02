@@ -65,8 +65,9 @@ schema satisfiability are outside the merge algorithm.
 
 Authoring reads the definition and its carriers. Filling edits values under the
 occurrence or item row. The result projection reads the same snapshot and identifies
-each binding's owner, field, and path for writeback. Missing required inputs are
-reported as paths. A conditional field with `when: { path, equals }` depends on an
+each binding's owner, field, and path for writeback. Each binding's `active` flag
+reports whether that field use applies to the resolved values. Uses sharing a
+path can have different activity. Missing required inputs are reported as paths. A conditional field with `when: { path, equals }` depends on an
 explicit path in its own scope. Use it for requiredness and to exclude data from
 inactive variants. Nested requirements apply only when their declaring field is active.
 Omitted values, nulls, and defaults follow effective-value normalization in the
@@ -88,7 +89,8 @@ fresh allocator before inserting copies as ordinary host nodes. It remaps struct
 IDs and supported schema-declared internal reference keys and preserves external
 keys. For a `oneOf` value, the copy helper uses JSON Schema validation of the
 original value to select a unique branch and reads nested reference annotations
-from that branch. Values with zero or multiple matching branches, `anyOf` values,
+from both the common schema and the selected branch. Matching roles apply once.
+Conflicting roles produce a diagnostic. Values with zero or multiple matching branches, `anyOf` values,
 and schemas that combine `oneOf` and `anyOf` at the same level stay opaque to
 nested reference discovery. Copying does not change how the codec normalizes
 or validates compound values.
