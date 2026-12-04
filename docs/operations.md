@@ -168,3 +168,11 @@ removed endpoint. For comments anchored to original content, use `mapAnchor`
 with a range. Compare their selected text with `anchoredText`; this comparison
 is independent of run splits, while `anchoredContent` retains its existing
 fingerprint format.
+
+`wrapTextRange` wraps a continuous selection across adjacent sibling text runs
+in one element. Supply resolved endpoints in document order. Mixed-inline and
+different-container selections require a separate editor policy.
+
+Use `previewCandidate` with a staged table and its changes to display structured
+diagnostics before submission. It reports node IDs and relative property paths
+where available. Submit through the authority for the final admissibility check.

@@ -41,6 +41,7 @@ export { attributeNameToProperty } from "./core/naming.ts";
 
 export { parseDocument, parseFragment, parseMultiRoot } from "./core/parser.ts";
 export { serializeDocument, serializeFragment } from "./core/serializer.ts";
+export { parsePinnedSource, readPinnedSource, serializePinnedSource } from "./core/source-file.ts";
 
 export {
   decodeDocumentJson,
@@ -84,6 +85,7 @@ export { ChangeBuilder } from "./core/builder.ts";
 export type { OccurrenceLookup } from "./core/builder-rich.ts";
 export {
   wrapText,
+  wrapTextRange,
   unwrap,
   splitContainer,
   mergeContainers,
@@ -121,8 +123,8 @@ export type {
   Principal,
 } from "./core/authority.ts";
 export { Authority, StaleDecisionError, recordOf } from "./core/authority.ts";
-export type { CandidateValidator } from "./core/invariants.ts";
-export { schemaValidator } from "./core/invariants.ts";
+export type { CandidateDiagnostic, CandidateValidator } from "./core/invariants.ts";
+export { previewCandidate, schemaValidator } from "./core/invariants.ts";
 export type { CheckpointBundle } from "./core/checkpoint.ts";
 export {
   exportCheckpoint,

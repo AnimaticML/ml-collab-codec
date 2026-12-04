@@ -29,6 +29,7 @@ export class DependencyCycleError extends Error {}
 
 interface Entry {
   readonly compute: (context: DerivationContext) => unknown;
+  readonly order: number;
   value?: unknown;
   dirty: boolean;
   /** Input key → the node it concerns (for node-wide invalidation), if any. */
@@ -50,6 +51,8 @@ const inputKey = (...parts: string[]): string => JSON.stringify(parts);
  */
 export class DerivedGraph {
   private readonly entries = new Map<string, Entry>();
+  private readonly dirty = new Set<string>();
+  private nextOrder = 0;
   private readonly dependents = new Map<string, Set<string>>();
   private readonly byNode = new Map<string, Set<string>>();
   private readonly externals = new Map<string, number>();
@@ -74,7 +77,8 @@ export class DerivedGraph {
   /** (Re)define a derivation; a redefinition discards the old one's value and pending jobs. */
   define<T>(key: string, compute: (context: DerivationContext) => T): void {
     this.remove(key);
-    this.entries.set(key, { compute, dirty: true, deps: new Map() });
+    this.entries.set(key, { compute, order: this.nextOrder++, dirty: true, deps: new Map() });
+    this.dirty.add(key);
     this.invalidate([inputKey("derived", key)]);
   }
 
@@ -128,6 +132,7 @@ export class DerivedGraph {
     const entry = this.entries.get(key);
     if (entry === undefined) return;
     entry.dirty = true;
+    this.dirty.add(key);
     this.invalidate([inputKey("derived", key)]);
     this.requestFlush();
   }
@@ -159,6 +164,7 @@ export class DerivedGraph {
     if (entry === undefined) return;
     this.untrack(key, entry);
     this.entries.delete(key);
+    this.dirty.delete(key);
     this.invalidate([inputKey("derived", key)]);
   }
 
@@ -200,12 +206,14 @@ export class DerivedGraph {
       const entry = this.entries.get(key);
       if (entry === undefined || entry.dirty) continue;
       entry.dirty = true;
+      this.dirty.add(key);
       queue.push(...(this.dependents.get(inputKey("derived", key)) ?? []));
     }
   }
 
   private requestFlush(): void {
-    if (this.scheduler === undefined || this.cancelFlush !== undefined) return;
+    if (this.dirty.size === 0 || this.scheduler === undefined || this.cancelFlush !== undefined)
+      return;
     this.cancelFlush = this.scheduler.schedule(() => {
       this.cancelFlush = undefined;
       this.flush();
@@ -215,7 +223,10 @@ export class DerivedGraph {
   /** Recompute every dirty derivation once, dependencies first; listeners hear which ones ran. */
   flush(): void {
     const recomputed: string[] = [];
-    for (const key of [...this.entries.keys()])
+    const pending = [...this.dirty].sort(
+      (a, b) => (this.entries.get(a)?.order ?? 0) - (this.entries.get(b)?.order ?? 0),
+    );
+    for (const key of pending)
       if (this.entries.get(key)?.dirty === true) {
         this.read(key);
         recomputed.push(key);
@@ -253,6 +264,7 @@ export class DerivedGraph {
       }
       entry.value = value;
       entry.dirty = false;
+      if (this.entries.get(key) === entry) this.dirty.delete(key);
       return value as T;
     } finally {
       this.computing.pop();

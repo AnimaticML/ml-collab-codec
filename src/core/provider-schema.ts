@@ -115,6 +115,10 @@ function emitObject(
     emitted[name] =
       required.has(name) || ctx.profile.optionalProperties === "allowed" ? child : nullable(child);
   }
+  if (isJsonObject(raw["additionalProperties"]))
+    ctx.incompatibilities.push(
+      `${path}: typed dynamic keys cannot be represented by a closed provider object`,
+    );
   out["type"] = "object";
   out["properties"] = emitted;
   out["required"] =

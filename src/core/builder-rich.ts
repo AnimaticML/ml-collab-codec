@@ -5,7 +5,7 @@ import { getAtPath } from "./json-path.ts";
 import type { PropPath } from "./json-path.ts";
 import { deepEqual } from "./normalize.ts";
 import type { Table } from "./table.ts";
-import { TEXT_TAG } from "./table.ts";
+import { TEXT_TAG, textOf } from "./table.ts";
 import { ApplyError } from "./staging.ts";
 
 /**
@@ -27,6 +27,56 @@ export function wrapText(
   builder.moveNode(middle, id, 0);
   void tail;
   return id;
+}
+
+/** Wrap a continuous selection spanning adjacent text runs in one element. */
+export function wrapTextRange(
+  builder: ChangeBuilder,
+  start: { readonly node: string; readonly offset: number },
+  end: { readonly node: string; readonly offset: number },
+  wrapper: NodeSpec,
+): string {
+  const first = builder.read(start.node);
+  const last = builder.read(end.node);
+  const startLength = [...textOf(first)].length;
+  const endLength = [...textOf(last)].length;
+  if (
+    first?.tag !== TEXT_TAG ||
+    last?.tag !== TEXT_TAG ||
+    first.parentId === null ||
+    first.parentId !== last.parentId ||
+    !Number.isInteger(start.offset) ||
+    start.offset < 0 ||
+    start.offset > startLength ||
+    !Number.isInteger(end.offset) ||
+    end.offset < 0 ||
+    end.offset > endLength
+  )
+    throw new ApplyError("invalidTarget", "selection needs valid sibling text endpoints");
+  const parent = first.parentId;
+  const siblings = builder.read(parent)?.children ?? [];
+  const from = siblings.indexOf(first.id);
+  const through = siblings.indexOf(last.id);
+  const runs = siblings.slice(from, through + 1);
+  if (from < 0 || through <= from || runs.some((id) => builder.read(id)?.tag !== TEXT_TAG))
+    throw new ApplyError("invalidTarget", "selection must span contiguous sibling text runs");
+  if (start.offset === startLength) runs.shift();
+  if (end.offset === 0) runs.pop();
+  if (
+    runs.length === 0 ||
+    !runs.some((id) => {
+      const length = id === last.id ? end.offset : [...textOf(builder.read(id))].length;
+      return length > (id === first.id ? start.offset : 0);
+    })
+  )
+    throw new ApplyError("invalidTarget", "selection is empty");
+  if (end.offset > 0 && end.offset < endLength) builder.split(last.id, end.offset);
+  if (start.offset > 0 && start.offset < startLength)
+    runs[0] = builder.split(first.id, start.offset);
+  const { index } = builder.position(runs[0] as string);
+  const wrapperId = builder.insertNode(parent, index, { ...wrapper, children: [] });
+  runs.forEach((id, offset) => builder.moveNode(id, wrapperId, offset));
+  return wrapperId;
 }
 
 /** Unwrap: move the wrapper's children to its position, then delete the empty wrapper. */

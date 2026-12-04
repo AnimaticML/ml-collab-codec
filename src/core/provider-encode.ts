@@ -1,5 +1,9 @@
+import { canonicalJson } from "./change-codec.ts";
+import { DiagnosticError, diag } from "./diagnostics.ts";
+import { encodeDictionaries } from "./provider-dictionaries.ts";
+import { matchesStandardSchema, withDefinitions } from "./schema-standard.ts";
 import type { ComponentNode, DocumentModel, JsonObject, JsonValue } from "./types.ts";
-import { isJsonObject } from "./types.ts";
+import { isJsonArray, isJsonObject } from "./types.ts";
 import type { SchemaProfile } from "./schema.ts";
 import type { ProviderExport } from "./provider-export.ts";
 
@@ -28,22 +32,73 @@ function allowsNull(schema: JsonObject): boolean {
   );
 }
 
+function preservesData(input: JsonValue, candidate: JsonValue): boolean {
+  if (isJsonArray(input))
+    return (
+      isJsonArray(candidate) &&
+      input.length === candidate.length &&
+      input.every((value, i) => candidate[i] !== undefined && preservesData(value, candidate[i]))
+    );
+  if (isJsonObject(input))
+    return (
+      isJsonObject(candidate) &&
+      Object.entries(input).every(
+        ([key, value]) =>
+          Object.hasOwn(candidate, key) &&
+          candidate[key] !== undefined &&
+          preservesData(value, candidate[key]),
+      )
+    );
+  return Object.is(input, candidate);
+}
+
+function fillVariant(
+  value: JsonValue,
+  branches: readonly JsonValue[],
+  defs: JsonObject,
+): JsonValue {
+  const compatible = new Map<string, JsonValue>();
+  for (const raw of branches) {
+    const branch = resolve(raw, defs);
+    if (branch["type"] === "null") continue;
+    let projected: JsonValue;
+    try {
+      projected = fill(value, branch, defs);
+    } catch (error) {
+      if (error instanceof DiagnosticError) continue;
+      throw error;
+    }
+    if (
+      preservesData(value, projected) &&
+      matchesStandardSchema(withDefinitions(branch, defs), projected)
+    )
+      compatible.set(canonicalJson(projected), projected);
+  }
+  if (compatible.size === 1) for (const projected of compatible.values()) return projected;
+  throw new DiagnosticError([
+    diag(
+      "capabilityUnsupported",
+      "$",
+      "provider variant cannot encode the supplied value unambiguously",
+    ),
+  ]);
+}
+
 /** Fill a value for its emitted schema: nested objects get their required-null keys. */
 function fill(value: JsonValue, schema: JsonObject, defs: JsonObject): JsonValue {
-  const branches = Array.isArray(schema["anyOf"]) ? (schema["anyOf"] as readonly JsonValue[]) : [];
-  const branch = branches.map((b) => resolve(b, defs)).find((b) => b["type"] !== "null");
-  const target = branch ?? schema;
-  if (Array.isArray(value))
-    return value.map((item: JsonValue) => fill(item, resolve(target["items"], defs), defs));
-  if (!isJsonObject(value)) return value;
-  const properties = isJsonObject(target["properties"]) ? target["properties"] : {};
+  if (!isJsonArray(value) && !isJsonObject(value)) return value;
+  const branches = schema["anyOf"];
+  if (isJsonArray(branches)) return fillVariant(value, branches, defs);
+  if (isJsonArray(value))
+    return value.map((item) => fill(item, resolve(schema["items"], defs), defs));
+  const properties = isJsonObject(schema["properties"]) ? schema["properties"] : {};
   const out: Record<string, JsonValue> = {};
-  const required = Array.isArray(target["required"])
-    ? (target["required"] as readonly string[])
+  const required = Array.isArray(schema["required"])
+    ? (schema["required"] as readonly string[])
     : [];
   for (const [key, member] of Object.entries(properties)) {
     const schemaOf = resolve(member, defs);
-    const present = value[key];
+    const present = Object.hasOwn(value, key) ? value[key] : undefined;
     if (present !== undefined) out[key] = fill(present, schemaOf, defs);
     else if (required.includes(key) && allowsNull(isJsonObject(member) ? member : {}))
       out[key] = null;
@@ -114,7 +169,11 @@ export function encodeProviderOutput(
 ): JsonObject {
   const defs = isJsonObject(exported.requestSchema["$defs"]) ? exported.requestSchema["$defs"] : {};
   if (exported.scope === "componentProperties")
-    return fill(data as JsonObject, exported.requestSchema, defs) as JsonObject;
+    return fill(
+      encodeDictionaries(data as JsonObject, exported.dictionaryWire),
+      exported.requestSchema,
+      defs,
+    ) as JsonObject;
   const model = data as DocumentModel;
   return exported.route === "nativeTree"
     ? { root: nativeNode(model.root, profile, defs) }

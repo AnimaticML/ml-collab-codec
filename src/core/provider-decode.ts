@@ -1,3 +1,5 @@
+import { decodeProviderNulls, decodeProviderTreeNulls } from "./provider-null.ts";
+import { decodeDictionaries } from "./provider-dictionaries.ts";
 import type { ComponentNode, DocumentModel, JsonObject, JsonValue } from "./types.ts";
 import { isJsonObject } from "./types.ts";
 import type { SchemaProfile } from "./schema.ts";
@@ -144,7 +146,15 @@ export function decodeProviderOutput(
   if (shape.length > 0) return err(shape);
   const object = value as JsonObject;
   if (exported.scope === "componentProperties") {
-    const props = normalizeComponentProps(profile, exported.tag ?? "", object, "$");
+    const decoded = decodeDictionaries(object, exported.dictionaryWire);
+    if (!decoded.ok) return decoded;
+    const tag = exported.tag ?? "";
+    const props = normalizeComponentProps(
+      profile,
+      tag,
+      decodeProviderNulls(profile, tag, decoded.value),
+      "$",
+    );
     return props.diagnostics.length > 0 ? err(props.diagnostics) : ok(props.value);
   }
   const out: Diagnostic[] = [];
@@ -153,7 +163,7 @@ export function decodeProviderOutput(
       ? treeFromRows(object, out)
       : asNode(object["root"] ?? null, "$.root", out);
   if (tree === undefined || out.length > 0) return err(out);
-  const normalized = normalizeDocument(tree, profile);
+  const normalized = normalizeDocument(decodeProviderTreeNulls(profile, tree), profile);
   if (normalized.root === undefined || normalized.diagnostics.length > 0)
     return err(normalized.diagnostics);
   return ok({ schemaId: profile.id, schemaVersion: profile.version, root: normalized.root });

@@ -57,3 +57,14 @@ upgrade through the public package import, with Node, Bun, and TypeScript checks
 
 The core uses only ECMAScript built-ins. File access (`src/adapters/file.ts`) and the
 HTML bootstrap (`src/adapters/browser.ts`) are separate adapters.
+
+### Pin a readable source file
+
+`serializePinnedSource(model, profile)` prefixes the tagged document with a
+versioned line containing its schema ID and version. `readPinnedSource` can
+inspect the header without interpreting the body. To open the file, pass
+`parsePinnedSource` a resolver backed by a trusted local profile catalog. It
+checks the exact schema version before parsing, so a host can report a missing
+profile or run an explicit migration. Bare tagged source remains available
+through `parseDocument` and `serializeDocument` when the host already supplies
+the interpretation.

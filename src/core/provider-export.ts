@@ -1,3 +1,5 @@
+import { dictionaryContract } from "./provider-dictionaries.ts";
+import type { DictionaryWire } from "./provider-dictionaries.ts";
 import type { JsonObject, JsonValue } from "./types.ts";
 import type { SchemaProfile } from "./schema.ts";
 import type { Budget, ProviderId } from "./provider-profiles.ts";
@@ -21,6 +23,7 @@ export interface ProviderExport {
   readonly schemaVersion: string;
   readonly tag?: string;
   readonly requestSchema: JsonObject;
+  readonly dictionaryWire?: DictionaryWire;
   readonly generationEnforced: readonly string[];
   readonly localOnly: readonly string[];
   readonly incompatibilities: readonly string[];
@@ -85,11 +88,18 @@ export function exportComponentProperties(
   profile: SchemaProfile,
   tag: string,
   provider: ProviderId,
+  options: { readonly typedDictionaries?: "entries" } = {},
 ): ProviderExport {
   const ctx = newContext(PROVIDER_PROFILES[provider], profile.definitions);
   const props = profile.standardProps[tag];
   if (props === undefined) throw new Error(`unknown component <${tag}>`);
-  const emitted = emitSchema(props, tag, ctx);
+  const encoding: DictionaryWire["encoding"] = options.typedDictionaries ?? "closed";
+  const dictionaries = dictionaryContract(props, encoding);
+  const emitted = emitSchema(dictionaries.props, tag, ctx);
+  if (encoding === "entries") {
+    for (const field of dictionaries.fields)
+      ctx.localOnly.push(`${tag}.${field}:unique dictionary keys and native object constraints`);
+  }
   const base = {
     scope: "componentProperties" as const,
     route: "properties" as const,
@@ -98,6 +108,9 @@ export function exportComponentProperties(
     schemaVersion: profile.version,
     tag,
     requestSchema: withDefs(emitted, ctx),
+    ...(dictionaries.fields.length === 0
+      ? {}
+      : { dictionaryWire: { encoding, fields: dictionaries.fields } satisfies DictionaryWire }),
   };
   return finish(ctx, base, []);
 }

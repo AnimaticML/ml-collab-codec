@@ -323,3 +323,112 @@ describe("MR14–MR18 provider exports, projections, budgets, decode, and eviden
     }
   });
 });
+
+test("MR14 Variant example encoding preserves both object shapes on each route", () => {
+  const variant = (kind: string, field: string): JsonSchema => ({
+    type: "object",
+    properties: {
+      kind: { const: kind },
+      [field]: { type: "string" },
+      subtitle: { type: "string" },
+    },
+    required: ["kind", field],
+    additionalProperties: false,
+  });
+  const branches = [variant("summary", "heading"), variant("detailed", "appendix")];
+  for (const order of [branches, [...branches].reverse()]) {
+    const schema = defineDocumentSchema({
+      id: "report",
+      version: "1",
+      rootTag: "report",
+      components: {
+        report: {
+          identity: "none",
+          content: { mode: "none" },
+          props: {
+            type: "object",
+            properties: { layout: { oneOf: order } },
+            required: ["layout"],
+          },
+        },
+      },
+    });
+    for (const provider of PROVIDERS) {
+      for (const exported of [
+        exportComponentProperties(schema, "report", provider),
+        exportDocument(schema, provider, "nativeTree"),
+        exportDocument(schema, provider, "rowProjection"),
+      ]) {
+        for (const [kind, name] of [
+          ["summary", "heading"],
+          ["detailed", "appendix"],
+        ] as const) {
+          const props = { layout: { kind, [name]: "notes" } };
+          const doc = {
+            schemaId: schema.id,
+            schemaVersion: schema.version,
+            root: { tag: "report", props, content: [] },
+          };
+          const input = exported.scope === "document" ? doc : props;
+          const wire = encodeProviderOutput(exported, input, schema);
+          expect(independentValidator(exported.requestSchema)(wire)).toBe(true);
+          expect(decodeProviderOutput(exported, wire, schema)).toMatchObject({
+            ok: true,
+            value: input,
+          });
+        }
+      }
+    }
+  }
+});
+
+test("MR16 Typed dictionary entries preserve data and account for wire schema limits", () => {
+  const schema = defineDocumentSchema({
+    id: "report-dictionary",
+    version: "1",
+    rootTag: "report",
+    components: {
+      report: {
+        identity: "none",
+        content: { mode: "none" },
+        props: {
+          type: "object",
+          properties: { metrics: { type: "object", additionalProperties: { type: "integer" } } },
+        },
+      },
+    },
+  });
+  for (const provider of PROVIDERS) {
+    const closed = exportComponentProperties(schema, "report", provider);
+    const entries = exportComponentProperties(schema, "report", provider, {
+      typedDictionaries: "entries",
+    });
+    const input = { metrics: { north: 12, south: 9 } };
+    expect(closed.incompatibilities.some((item) => item.includes("typed dynamic keys"))).toBe(true);
+    expect(() => encodeProviderOutput(closed, input, schema)).toThrow(
+      /dictionary cannot be represented/,
+    );
+    expect(entries.incompatibilities).toEqual([]);
+    expect(entries.measured.properties).toBeGreaterThan(closed.measured.properties);
+    for (const props of [input, { metrics: {} }]) {
+      const wire = encodeProviderOutput(entries, props, schema);
+      expect(independentValidator(entries.requestSchema)(wire)).toBe(true);
+      expect(decodeProviderOutput(entries, wire, schema)).toMatchObject({ ok: true, value: props });
+    }
+    expect(
+      decodeProviderOutput(
+        entries,
+        {
+          metrics: [
+            { key: "a", value: 1 },
+            { key: "a", value: 2 },
+          ],
+        },
+        schema,
+      ).ok,
+    ).toBe(false);
+    expect(
+      decodeProviderOutput(entries, { metrics: [{ key: "a", value: "bad" }] }, schema).ok,
+    ).toBe(false);
+  }
+});

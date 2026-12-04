@@ -5,6 +5,10 @@
 import { expect, test } from "bun:test";
 import {
   attributeNameToProperty,
+  ChangeBuilder,
+  ROOT_ID,
+  previewCandidate,
+  schemaValidator,
   createAllocator,
   decodeDocumentJson,
   decodeProviderOutput,
@@ -29,6 +33,9 @@ import {
   parseDocument,
   parseFragment,
   parseMultiRoot,
+  parsePinnedSource,
+  readPinnedSource,
+  serializePinnedSource,
   projectTable,
   PROVIDER_PROFILES,
   PUBLIC_REGION,
@@ -47,6 +54,7 @@ import type {
   ActionHandler,
   AdditionalPolicy,
   Budget,
+  CandidateDiagnostic,
   ComponentDefinition,
   ComponentNode,
   ComponentSchema,
@@ -212,4 +220,93 @@ test("public API: provider export/decode and visibility", () => {
     { replica: "replica-s", seq: 1 },
   );
   expect(refused.decision).toMatchObject({ receipt: { outcome: "rejected" } });
+});
+
+test("Pinned readable source resolves its exact schema before parsing the body", () => {
+  const make = (version: string, level: number) =>
+    defineDocumentSchema({
+      id: "note",
+      version,
+      rootTag: "note",
+      components: {
+        note: {
+          identity: "none",
+          content: { mode: "mixed" },
+          props: {
+            type: "object",
+            properties: { level: { type: "integer", default: level } },
+          },
+        },
+      },
+    });
+  const one = make("1", 1);
+  const two = make("2", 2);
+  const bare = "<note>Readable note</note>";
+  const original = parseDocument(bare, one);
+  if (!original.ok) throw new Error("setup");
+  const file = serializePinnedSource(original.value, one);
+  const header = readPinnedSource(file);
+  if (!header.ok) throw new Error("setup");
+  expect(header.value.schema).toEqual({ id: "note", version: "1" });
+  expect(header.value.source).toContain("Readable note");
+  expect(parsePinnedSource(file, () => two)).toMatchObject({
+    ok: false,
+    diagnostics: [{ code: "invalidSchema", path: "$.schema" }],
+  });
+  expect(parsePinnedSource(file, () => one)).toEqual(original);
+  expect(parseDocument(bare, two)).toMatchObject({ value: { root: { props: { level: 2 } } } });
+});
+
+test("Candidate preview returns multiple node-scoped field diagnostics", () => {
+  const profile = defineDocumentSchema({
+    id: "preview",
+    version: "1",
+    rootTag: "root",
+    components: {
+      root: { identity: "none", content: { mode: "element" }, props: { type: "object" } },
+      link: {
+        identity: "stable",
+        content: { mode: "none" },
+        props: {
+          type: "object",
+          properties: {
+            title: { type: "string", minLength: 3 },
+            page: { type: "integer", minimum: 1 },
+          },
+        },
+      },
+    },
+  });
+  const doc = parseDocument(
+    '<root><link id="link" title="first" page="2" /><link id="other" title="second" page="3" /></root>',
+    profile,
+  );
+  if (!doc.ok) throw new Error("fixture");
+  const base = toTable(doc.value, createAllocator());
+  const draft = new ChangeBuilder(base, { replica: "preview", seq: 1 });
+  draft.moveNode("other", ROOT_ID, 0).set("link", "title", "a").set("link", "page", 0);
+  const issues: readonly CandidateDiagnostic[] = previewCandidate(
+    profile,
+    draft.current(),
+    draft.changes,
+    base,
+  );
+  expect(issues.map(({ nodeId, propertyPath }) => [nodeId, propertyPath])).toEqual([
+    ["link", "title"],
+    ["link", "page"],
+  ]);
+  expect(schemaValidator(profile)(draft.current(), draft.changes, base)).toContain(
+    issues[0]?.message ?? "missing",
+  );
+  const delta = new ChangeBuilder(base, { replica: "preview", seq: 2 });
+  delta.delta("link", "page", 1);
+  expect(previewCandidate(profile, delta.current(), delta.changes, base)[0]).toMatchObject({
+    code: "capabilityUnsupported",
+    nodeId: "link",
+    propertyPath: "page",
+  });
+  const valid = new ChangeBuilder(base, { replica: "preview", seq: 3 });
+  valid.set("link", "page", 4);
+  expect(previewCandidate(profile, valid.current(), valid.changes, base)).toEqual([]);
+  expect(base.get("link")?.props["page"]).toBe(2);
 });

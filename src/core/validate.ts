@@ -183,7 +183,11 @@ export function incrementalIssues(
   const out: Diagnostic[] = [];
   for (const id of affectedRows(changes, candidate)) {
     const row = candidate.get(id);
-    if (row !== undefined) checkRow(candidate, profile, row, out);
+    if (row !== undefined) {
+      const issues: Diagnostic[] = [];
+      checkRow(candidate, profile, row, issues);
+      out.push(...issues.map((issue) => ({ ...issue, nodeId: row.id })));
+    }
   }
   if (changes.some((change) => touchesRoles(profile, change, before, candidate)))
     out.push(...referenceIssues(candidate, profile));

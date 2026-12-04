@@ -289,3 +289,32 @@ describe("R41–R44 runtime projections and derived state", () => {
     expect(f.room.authority.getTable().get("Z")?.props["x"]).toBe(4);
   });
 });
+
+test("R42 Scheduled flushes coalesce dirty keys and skip demand-computed and removed work", () => {
+  const tasks: (() => void)[] = [];
+  const graph = new DerivedGraph(new Map(), {
+    schedule(task) {
+      tasks.push(task);
+      return () => undefined;
+    },
+  });
+  const runs: string[] = [];
+  for (let i = 0; i < 1_000; i++)
+    graph.define(`input-${i}`, (ctx) => {
+      runs.push(`input-${i}`);
+      return ctx.external(`input-${i}`);
+    });
+  graph.flush();
+  runs.length = 0;
+  graph.invalidateExternal("untracked");
+  expect(tasks).toHaveLength(0);
+  graph.invalidateExternal("input-90");
+  graph.invalidateExternal("input-3");
+  graph.invalidateExternal("input-3");
+  graph.invalidateExternal("input-10");
+  graph.remove("input-10");
+  expect(graph.read<number>("input-90")).toBe(1);
+  expect(tasks).toHaveLength(1);
+  tasks.shift()?.();
+  expect(runs).toEqual(["input-90", "input-3"]);
+});

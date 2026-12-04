@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { ChangeBuilder, wrapTextRange } from "../../src/index.ts";
 import { Authority } from "../../src/core/authority.ts";
 import type { Decision } from "../../src/core/authority.ts";
 import { applyChanges } from "../../src/core/apply.ts";
@@ -214,4 +215,52 @@ describe("R07–R09 rich-text boundaries, insertion ties, and dependent contexts
     expect(textUnder(text.authority.getTable())).toBe(">abc!d");
     expect(textUnder(typist.getSnapshot().table)).toBe(">abc!d");
   });
+});
+
+test("R07 One wrapper spans sibling text runs and undo preserves a concurrent insertion", () => {
+  const parsed = parseDocument(
+    '<doc><p id="p1">ABCD</p><p id="p2">other</p></doc>',
+    richTextSchema,
+  );
+  if (!parsed.ok) throw new Error("fixture");
+  const initial = toTable(parsed.value, createAllocator());
+  const left = initial.get("p1")?.children[0] ?? "";
+  const base = applyChanges(
+    initial,
+    build(initial, "splitter", 1, (builder) => builder.split(left, 2)),
+  );
+  const right = base.get("p1")?.children[1] ?? "";
+  const foreign = base.get("p2")?.children[0] ?? "";
+  const invalid = new ChangeBuilder(base, { replica: "invalid", seq: 1 });
+  expect(() =>
+    wrapTextRange(
+      invalid,
+      { node: left, offset: 1 },
+      { node: foreign, offset: 1 },
+      { tag: "emphasis" },
+    ),
+  ).toThrow();
+  expect(invalid.changes).toEqual([]);
+  const room = new Room(base, { schema: richTextSchema });
+  const bob = room.join("bob", "replica-b");
+  const alice = room.join("alice", "replica-a");
+  bob.transact((draft) => draft.textInsert(left, 2, "!"));
+  alice.transact((draft) =>
+    wrapTextRange(
+      draft,
+      { node: left, offset: 1 },
+      { node: right, offset: 1 },
+      { tag: "emphasis" },
+    ),
+  );
+  room.settle();
+  const source = () =>
+    serializeDocument(
+      fromTable(room.authority.getTable(), richTextSchema.id, richTextSchema.version),
+      richTextSchema,
+    );
+  expect(source()).toBe('<doc><p id="p1">A<emphasis>B!C</emphasis>D</p><p id="p2">other</p></doc>');
+  expect(alice.undo().status).toBe("requested");
+  room.settle();
+  expect(source()).toBe('<doc><p id="p1">AB!CD</p><p id="p2">other</p></doc>');
 });

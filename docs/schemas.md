@@ -138,3 +138,16 @@ diagnostics, never stack exhaustion or prototype pollution.
 `migrateLegacySchema(profile)` converts the pre-remediation compact descriptor to a
 standard manifest (legacy strictness becomes `additionalProperties: false`), and
 `registerSchema(profile)` compiles it directly. New code should author manifests.
+
+For a component's top-level typed dictionary with no named properties,
+`exportComponentProperties(profile, tag, provider, { typedDictionaries: "entries" })`
+uses a wire array of closed `{ key, value }` objects. The decoder rejects
+duplicate keys and checks the native dictionary contract after reconstruction.
+The default closed-object route reports that typed dynamic keys cannot be
+represented. Its component dictionary encoder rejects a populated dictionary.
+
+For an object-valued provider union, example encoding selects an emitted branch
+that preserves the supplied data and passes that branch's wire schema. A value
+that cannot be encoded unambiguously raises a diagnostic. The provider decoder
+removes nullable wire placeholders inside a variant only when the reconstructed
+value validates against the complete native variant contract.
