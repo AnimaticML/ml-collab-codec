@@ -248,3 +248,34 @@ within regions the participant sees is delivered as the original records (same h
 a reveal or hide is delivered as a projected diff. Participants bootstrap from their
 projection: `captureBootstrap(restricted.authority, schema, { principal, table:
 restricted.view(principal) })`. Never send a full checkpoint to a participant.
+
+### Private tabletop consumer
+
+Run the Lantern Table scenario through the built package.
+
+```sh
+bun install --frozen-lockfile
+bun run build
+node examples/private-tabletop.mjs
+bun test tests/acceptance/private-tabletop.test.ts
+```
+
+The scenario connects two players and an observer with scoped bootstraps. Its
+trusted game adapter owns the deck, opening-suit rule and limited disclosure.
+The authority applies the deal and play atomically with an explicit
+`schemaValidator(schema)`. The schema passed to `RestrictedAuthority` supplies
+visibility rules. Register the validator to apply the schema to final action
+candidates as well. The public table stores suits revealed by play. Private
+hands remain scoped. The fixture reconnects a player and the observer, applies a
+public edit and starts a separate match with a different opening suit.
+
+Use `game.saveParticipantView(principal)` to save a local view as JSON. The
+artifact carries its schema pin, document ID, history epoch and participant
+scope, along with `partial: true`. Open it with `readParticipantView` in a
+trusted context that independently supplies the authorized participant and room
+identity. Keep the result in a view-only import path. A participant file carries
+rows already disclosed to that participant. It confers no room membership or
+access, carries no ledger or history and is rejected by the authority checkpoint
+reader. The host manages access and durable storage. The renderer receives only
+participant data. Transferable games and durable private-match continuation have
+separate acceptance requirements.

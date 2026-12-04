@@ -140,6 +140,8 @@ export {
   joinClient,
   readBootstrap,
 } from "./core/join.ts";
+export type { ParticipantViewArtifact } from "./core/participant-view.ts";
+export { readParticipantView } from "./core/participant-view.ts";
 export type { DurableStore, StoredHistory } from "./core/host.ts";
 export { AuthorityHost, StaleOwnerError } from "./core/host.ts";
 

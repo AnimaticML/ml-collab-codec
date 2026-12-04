@@ -1,3 +1,6 @@
+import { captureBootstrap } from "./join.ts";
+import type { ParticipantViewArtifact } from "./participant-view.ts";
+import { participantViewArtifact } from "./participant-view.ts";
 import { compositionOccurrences } from "./action-guards.ts";
 import type { JsonValue } from "./types.ts";
 import type { Change } from "./change.ts";
@@ -182,6 +185,15 @@ export class RestrictedAuthority {
       a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
     );
     return { partial: true, principal, revision: this.authority.getRevision(), rows };
+  }
+
+  /** Save a local view with its partial classification and exact room and schema pins. */
+  saveParticipantView(principal: string): ParticipantViewArtifact {
+    const table = this.view(principal);
+    return participantViewArtifact(
+      captureBootstrap(this.authority, this.profile, { principal, table }),
+      principal,
+    );
   }
 
   registerAction(name: string, handler: ActionHandler): void {

@@ -9,10 +9,9 @@ import { join } from "node:path";
 import { hiddenHandSchema } from "../tests/fixtures/hidden-hand-schema.ts";
 import {
   createAllocator,
-  fromTable,
   parseDocument,
   RestrictedAuthority,
-  serializeDocument,
+  readParticipantView,
   toTable,
 } from "../src/index.ts";
 import { readDocumentFile, writeDocumentFile } from "../src/adapters/file.ts";
@@ -74,22 +73,18 @@ async function main(): Promise<void> {
   if (!cards("observer").includes("cardA1") || cards("observer").includes("cardB1"))
     throw new Error("visibility broken");
 
-  const partial = game.exportFor("alice");
-  const aliceSource = serializeDocument(
-    fromTable(
-      new Map(partial.rows.map((row) => [row.id, row])),
-      hiddenHandSchema.id,
-      hiddenHandSchema.version,
-    ),
-    hiddenHandSchema,
-  );
-  const path = join(tmpdir(), "hidden-hand-example.doc.txt");
-  await writeDocumentFile(path, aliceSource);
+  const partial = game.saveParticipantView("alice");
+  const path = join(tmpdir(), "hidden-hand-example.participant.json");
+  await writeDocumentFile(path, JSON.stringify(partial));
+  const reopened = readParticipantView(JSON.parse(await readDocumentFile(path)), hiddenHandSchema, {
+    ...game.authority.scope(),
+    principal: "alice",
+  });
   console.log(
     "participant export is partial:",
-    partial.partial,
+    reopened.partial,
     "and reopens:",
-    parseDocument(await readDocumentFile(path), hiddenHandSchema).ok,
+    reopened.table.has("cardA1"),
   );
   console.log("EXAMPLE_OK");
 }
