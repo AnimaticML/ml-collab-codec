@@ -238,6 +238,7 @@ export type {
   ProjectedBinding,
 } from "./composition/project.ts";
 export { CompositionIndex } from "./composition/indexed.ts";
+export { previewCompositionImpact } from "./composition/impact.ts";
 export { copyCompositionFragment } from "./composition/fragments.ts";
 export { captureActionGuards } from "./core/action-guards.ts";
 export type { ActionRead, ActionGuard, GuardedAction } from "./core/action-guards.ts";

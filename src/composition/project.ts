@@ -19,6 +19,20 @@ export interface ProjectedBinding {
   readonly value: JsonValue | undefined;
 }
 
+type FragmentOwner =
+  | { readonly kind: "definition"; readonly owner: string }
+  | {
+      readonly kind: "binding";
+      readonly owner: string;
+      readonly field: string;
+      readonly valuePath: string;
+    };
+
+interface ProjectedContentSource {
+  readonly position: readonly number[];
+  readonly source: FragmentOwner & { readonly path: readonly number[] };
+}
+
 export interface CompositionResult {
   readonly id: string;
   readonly definition: string;
@@ -27,6 +41,8 @@ export interface CompositionResult {
   readonly bindings: readonly ProjectedBinding[];
   readonly missing: readonly string[];
   readonly content: readonly ContentItem[];
+  /** Source ownership indexed by the current projection's content positions. */
+  readonly contentSources: readonly ProjectedContentSource[];
 }
 
 function active(field: CompositionField, values: JsonObject): boolean {
@@ -106,15 +122,27 @@ function projectVariantValues(
   return values;
 }
 
+interface RenderedItem {
+  readonly item: ContentItem;
+  readonly source: ProjectedContentSource["source"];
+  readonly children: readonly RenderedItem[];
+}
+
 function resultContent(
   fragment: readonly ContentItem[],
   fields: ReadonlySet<CompositionField>,
   values: JsonObject,
-): ContentItem[] {
-  return fragment.flatMap((item): ContentItem[] => {
-    if (typeof item === "string") return [item];
+  owner: string,
+  origin: FragmentOwner,
+  parent: readonly number[] = [],
+): RenderedItem[] {
+  return fragment.flatMap((item, index): RenderedItem[] => {
+    const path = [...parent, index];
+    const source = { ...origin, path };
+    if (typeof item === "string") return [{ item, source, children: [] }];
     const props = { ...item.props };
-    let content = resultContent(item.content ?? [], fields, values);
+    let children = resultContent(item.content ?? [], fields, values, owner, origin, path);
+    let content = children.map(({ item }) => item);
     for (const field of fields) {
       if (item.id === undefined || field.target !== item.id || field.property === undefined)
         continue;
@@ -124,12 +152,32 @@ function resultContent(
         if (value === false) return [];
       } else if (field.property === "$content") {
         content = readFragment(value, field.id);
+        const binding: FragmentOwner = {
+          kind: "binding",
+          owner,
+          field: field.id,
+          valuePath: field.path,
+        };
+        children = resultContent(content, new Set(), values, owner, binding);
       } else {
         props[field.property] = value;
       }
     }
-    return [{ ...item, props, content }];
+    return [{ item: { ...item, props, content }, source, children }];
   });
+}
+
+function contentSources(items: readonly RenderedItem[]): ProjectedContentSource[] {
+  const sources: ProjectedContentSource[] = [];
+  const visit = (tree: readonly RenderedItem[], parent: readonly number[]): void => {
+    for (const [index, item] of tree.entries()) {
+      const position = [...parent, index];
+      sources.push({ position, source: item.source });
+      visit(item.children, position);
+    }
+  };
+  visit(items, []);
+  return sources;
 }
 
 export interface CompositionOptions {
@@ -186,6 +234,10 @@ export function prepareOccurrence(
     const missing = [
       ...new Set(required.filter((path) => readPath(values, path) === undefined)),
     ].sort();
+    const rendered = resultContent(fragment, activeFields, values, owner.id, {
+      kind: "definition",
+      owner: definition.id,
+    });
     const result = {
       id: canonicalJson([occurrence.id, owner.id]),
       definition: definition.id,
@@ -193,7 +245,8 @@ export function prepareOccurrence(
       values,
       bindings,
       missing,
-      content: resultContent(fragment, activeFields, values),
+      content: rendered.map(({ item }) => item),
+      contentSources: contentSources(rendered),
     };
     const validate = missing.length === 0 ? options.validateResult : options.validateDraft;
     const diagnostic = validate?.(result);

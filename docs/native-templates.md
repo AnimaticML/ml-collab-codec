@@ -182,3 +182,10 @@ Use `CompositionIndex.projectItem(table, occurrenceId, ownerId)` for an editor
 pane keyed to one repeat item. It looks up the item by its stable owner ID and
 validates that it belongs to the named repeat. Use `project` for the ordered
 collection. Both entry points share the same per-item cache.
+
+Each projection `contentSources` entry associates a projected content position
+with a path within the definition's fixed fragment or the binding's supplied
+fragment. A binding source also gives the item or occurrence owner, field ID and
+value path. Use that address to construct a source edit instead of matching
+visible text. `previewCompositionImpact` compares projections of dependent
+occurrences before and after a staged definition edit without submitting it.

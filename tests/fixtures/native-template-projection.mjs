@@ -9,7 +9,10 @@ import {
   defineDocumentSchema,
   fromTable,
   parseDocument,
+  planSemanticAction,
+  previewCompositionImpact,
   projectComposition,
+  submitSemanticPlan,
   serializeDocument,
   toTable,
 } from "ml-collab-codec";
@@ -256,4 +259,97 @@ function indexedItem() {
   assert.equal(index.counts.evaluated, 500);
 }
 indexedItem();
+
+function slotSources() {
+  const note = { tag: "note", props: {}, content: ["Same"] };
+  const fragment = [{ id: "display", tag: "slot", props: {}, content: [note] }];
+  const template = {
+    ...definition,
+    props: { version: "1", fragment },
+    content: [
+      field("slot", "slot", { type: "array" }, { target: "display", property: "$content" }),
+    ],
+  };
+  const repeat = {
+    ...occurrence("repeat"),
+    props: { definition: "template", version: "1", scope: "form", repeat: "cards" },
+    content: [
+      { id: "fallback", tag: "compositionItem", props: {} },
+      { id: "supplied", tag: "compositionItem", props: { values: { slot: [note] } } },
+    ],
+  };
+  const unrelated = { ...template, id: "other", content: [] };
+  const other = occurrence("other-answer", {});
+  other.props.definition = "other";
+  const base = tableFor([
+    template,
+    repeat,
+    unrelated,
+    other,
+    occurrence("default-answer", {}),
+    occurrence("filled-answer", { slot: [note] }),
+  ]);
+  const index = new CompositionIndex();
+  const results = projectComposition(base, "repeat");
+  assert.deepEqual(index.project(base, "repeat"), results);
+  assert.deepEqual(results[0].content, results[1].content);
+  const source = (result) =>
+    result.contentSources.find(({ position }) => position.join(".") === "0.0.0").source;
+  assert.deepEqual(source(results[0]), { kind: "definition", owner: "template", path: [0, 0, 0] });
+  assert.deepEqual(source(results[1]), {
+    kind: "binding",
+    owner: "supplied",
+    field: "slot",
+    valuePath: "slot",
+    path: [0, 0],
+  });
+  const authority = Authority.create("room", "epoch", base, {
+    schema,
+    validators: [compositionValidator()],
+  });
+  const client = join(authority, "alice");
+  client.transact((b) => b.moveNode("supplied", "repeat", 0));
+  assert.equal(submit(authority, client).outcome, "applied");
+  assert.equal(source(index.project(authority.getTable(), "repeat")[0]).owner, "supplied");
+  const state = authority.getTable();
+  const contentPath = (indexes) =>
+    indexes.flatMap((index, depth) => (depth ? ["content", index] : [index]));
+  const fallback = source(results[0]);
+  const draft = planSemanticAction(
+    state,
+    "fragment/1",
+    [],
+    {
+      rule: "fallback",
+      apply: (b) =>
+        b.set(fallback.owner, ["fragment", ...contentPath(fallback.path)], "Fallback moved"),
+    },
+    [],
+  );
+  assert.deepEqual(previewCompositionImpact(state, "template", draft), [
+    { occurrence: "default-answer", changed: true },
+    { occurrence: "filled-answer", changed: false },
+    { occurrence: "repeat", changed: true },
+  ]);
+  assert.equal(authority.getTable(), state);
+  submitSemanticPlan(client, draft);
+  assert.equal(submit(authority, client).outcome, "applied");
+  const getText = (item) =>
+    projectComposition(authority.getTable(), "repeat").find(({ owner }) => owner === item)
+      .content[0].content[0].content[0];
+  assert.equal(getText("fallback"), "Fallback moved");
+  assert.equal(getText("supplied"), "Same");
+  const supplied = source(results[1]);
+  client.transact((b) =>
+    b.set(
+      supplied.owner,
+      ["values", supplied.valuePath, ...contentPath(supplied.path)],
+      "Local edit",
+    ),
+  );
+  assert.equal(submit(authority, client).outcome, "applied");
+  assert.equal(getText("supplied"), "Local edit");
+  assert.equal(getText("fallback"), "Fallback moved");
+}
+slotSources();
 console.log("NATIVE_TEMPLATES_OK");
