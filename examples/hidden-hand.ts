@@ -15,6 +15,7 @@ import {
   toTable,
 } from "../src/index.ts";
 import { readDocumentFile, writeDocumentFile } from "../src/adapters/file.ts";
+import type { ParticipantViewArtifact } from "../src/index.ts";
 
 async function main(): Promise<void> {
   const source = [
@@ -73,7 +74,7 @@ async function main(): Promise<void> {
   if (!cards("observer").includes("cardA1") || cards("observer").includes("cardB1"))
     throw new Error("visibility broken");
 
-  const partial = game.saveParticipantView("alice");
+  const partial: ParticipantViewArtifact = game.saveParticipantView("alice");
   const path = join(tmpdir(), "hidden-hand-example.participant.json");
   await writeDocumentFile(path, JSON.stringify(partial));
   const reopened = readParticipantView(JSON.parse(await readDocumentFile(path)), hiddenHandSchema, {

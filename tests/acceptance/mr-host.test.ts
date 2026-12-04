@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import type { CheckpointPublication, HostedTransitionGap } from "../../src/index.ts";
 import { Authority, recordOf } from "../../src/core/authority.ts";
 import type { Decision } from "../../src/core/authority.ts";
-import { restoreAuthority } from "../../src/core/checkpoint.ts";
+import { exportCheckpoint, restoreAuthority } from "../../src/core/checkpoint.ts";
 import { AuthorityHost, StaleOwnerError } from "../../src/core/host.ts";
 import type { RequestEnvelope, TransitionEvent } from "../../src/core/protocol.ts";
 import { ROOT_ID } from "../../src/core/table.ts";
@@ -160,4 +161,71 @@ describe("MR39–MR40 asynchronous hosting", () => {
     expect(final.getTable().get(ROOT_ID)?.props["count"]).toBe(111);
     expect(final.hasReceipt({ replica: "replica-n", seq: 1 })).toBe(true);
   });
+});
+
+test("MR39 Hosted transition observer errors never change durable decisions", async () => {
+  const store = new FakeStore();
+  const host = await AuthorityHost.open(store, SCHEMA, genesis);
+  const revisions: number[] = [];
+  const errors: unknown[] = [];
+  host.subscribe(() => {
+    throw new Error("observer failed");
+  });
+  host.subscribeErrors(() => {
+    throw new Error("reporter failed");
+  });
+  host.subscribeErrors((error) => errors.push(error));
+  host.subscribe(({ revision }) => revisions.push(revision));
+  expect(await host.submit(bump("replica-a", 1, 0), { actor: "a" })).toMatchObject({
+    receipt: { outcome: "applied", committedRevision: 1 },
+  });
+  store.hooks = { fail: (step) => (step === "append" ? "after" : undefined) };
+  const lost = bump("replica-a", 2, 1);
+  expect((await rejection(host.submit(lost, { actor: "a" }))).message).toContain("lost");
+  store.hooks = {};
+  expect(await host.submit(lost, { actor: "a" })).toMatchObject({ duplicate: true });
+  expect(revisions).toEqual([1, 2]);
+  expect(errors.map(String)).toEqual(["Error: observer failed", "Error: observer failed"]);
+  expect(count(host)).toBe(2);
+});
+
+test("MR40 Checkpoint publication reports the restart-safe retention horizon", async () => {
+  for (const retain of [0, 1]) {
+    const store = new FakeStore();
+    const host = await AuthorityHost.open(store, SCHEMA, genesis);
+    await host.submit(bump("replica-a", 1, 0), { actor: "a" });
+    const published: CheckpointPublication | undefined = await host.checkpoint(retain);
+    expect(published).toEqual({ revision: 1, restartRetainedFrom: 1 - retain });
+    expect(host.authority.retainedFrom()).toBe(0);
+    const restart = await restored(store);
+    expect(published?.restartRetainedFrom).toBe(restart.retainedFrom());
+    const late = bump("replica-b", 1, 0);
+    expect(restart.submit(late, { actor: "b" }).kind).toBe(retain === 0 ? "resync" : "decided");
+  }
+});
+
+test("MR39 A hosted reload reports a retained transition gap before later updates", async () => {
+  const store = new FakeStore();
+  const host = await AuthorityHost.open(store, SCHEMA, genesis);
+  const seen: unknown[] = [];
+  host.subscribeGaps((gap: HostedTransitionGap) => seen.push(gap));
+  host.subscribe(({ revision }) => seen.push(revision));
+  store.hooks = { fail: (step) => (step === "append" ? "before" : undefined) };
+  await rejection(host.submit(bump("replica-a", 1, 0), { actor: "a" }));
+  store.hooks = {};
+  const sibling = await restored(store);
+  const prepared = sibling.prepare(bump("replica-b", 1, 0), { actor: "b" });
+  const record = recordOf(prepared);
+  if (record === undefined) throw new Error("setup");
+  const owner = store.currentOwner();
+  await store.append(0, owner, record);
+  sibling.install(prepared);
+  const staged = await store.stageCheckpoint(exportCheckpoint(sibling, SCHEMA, 0), 1, owner);
+  if (staged === "fenced") throw new Error("setup");
+  await store.publishCheckpoint(staged.staged, owner);
+  await store.pruneThrough(1, owner);
+  expect(await host.submit(bump("replica-a", 1, 1), { actor: "a" })).toMatchObject({
+    receipt: { outcome: "applied", committedRevision: 2 },
+  });
+  expect(seen).toEqual([{ previousRevision: 0, currentRevision: 1, retainedFrom: 1 }, 2]);
 });

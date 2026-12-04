@@ -45,6 +45,18 @@ export interface DurableStore {
   pruneThrough(cutPosition: number, owner: number): Promise<"pruned" | "refused" | "fenced">;
 }
 
+export interface CheckpointPublication {
+  readonly revision: number;
+  /** Oldest edit base recoverable after reopening this checkpoint. */
+  readonly restartRetainedFrom: number;
+}
+
+export interface HostedTransitionGap {
+  readonly previousRevision: number;
+  readonly currentRevision: number;
+  readonly retainedFrom: number;
+}
+
 export class StaleOwnerError extends Error {}
 
 /**
@@ -59,6 +71,8 @@ export class AuthorityHost {
   private queue: Promise<unknown> = Promise.resolve();
   private dirty = false;
   private readonly listeners = new Set<(transition: TransitionEvent) => void>();
+  private readonly gapListeners = new Set<(gap: HostedTransitionGap) => void>();
+  private readonly errorListeners = new Set<(error: unknown) => void>();
 
   private constructor(
     private readonly store: DurableStore,
@@ -72,9 +86,7 @@ export class AuthorityHost {
   }
 
   private forward(authority: Authority): void {
-    authority.subscribe((transition) => {
-      for (const listener of [...this.listeners]) listener(transition);
-    });
+    authority.subscribe((transition) => this.notify(this.listeners, transition));
   }
 
   /**
@@ -85,6 +97,34 @@ export class AuthorityHost {
   subscribe(listener: (transition: TransitionEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /** An unavailable interval requires a fresh bootstrap before applying later transitions. */
+  subscribeGaps(listener: (gap: HostedTransitionGap) => void): () => void {
+    this.gapListeners.add(listener);
+    return () => this.gapListeners.delete(listener);
+  }
+
+  /** Observe callback failures without disturbing authority decisions or other listeners. */
+  subscribeErrors(listener: (error: unknown) => void): () => void {
+    this.errorListeners.add(listener);
+    return () => this.errorListeners.delete(listener);
+  }
+
+  private notify<T>(listeners: ReadonlySet<(event: T) => void>, event: T): void {
+    for (const listener of [...listeners]) {
+      try {
+        listener(event);
+      } catch (error) {
+        for (const report of [...this.errorListeners]) {
+          try {
+            report(error);
+          } catch {
+            // Failure reporting is best effort.
+          }
+        }
+      }
+    }
   }
 
   /** Take ownership (fencing any previous owner) and restore from the store, creating genesis if empty. */
@@ -134,10 +174,17 @@ export class AuthorityHost {
     this.current = AuthorityHost.load(stored, this.schema, this.options);
     this.position = stored.position;
     this.dirty = false;
-    const missed = this.current.transitionsSince(previous) ?? [];
+    const missed = this.current.transitionsSince(previous);
     this.forward(this.current);
-    for (const transition of missed)
-      for (const listener of [...this.listeners]) listener(transition);
+    if (missed === undefined) {
+      this.notify(this.gapListeners, {
+        previousRevision: previous,
+        currentRevision: this.current.getRevision(),
+        retainedFrom: this.current.retainedFrom(),
+      });
+      return;
+    }
+    for (const transition of missed) this.notify(this.listeners, transition);
   }
 
   submit(request: unknown, principal: Principal, attempts = 4): Promise<Decision> {
@@ -161,7 +208,7 @@ export class AuthorityHost {
   }
 
   /** Stage, publish, then retire the prefix — each step owner-fenced and safe to interrupt. */
-  checkpoint(retainTransitions = 0): Promise<void> {
+  checkpoint(retainTransitions = 0): Promise<CheckpointPublication | undefined> {
     return this.serialized(async () => {
       if (this.dirty) await this.reload();
       const cut = this.position;
@@ -175,6 +222,10 @@ export class AuthorityHost {
       if (published === "superseded") return;
       if ((await this.store.pruneThrough(cut, this.owner)) === "fenced")
         throw new StaleOwnerError("another host owns this history");
+      return {
+        revision: bundle.revision,
+        restartRetainedFrom: bundle.revision - bundle.transitions.length,
+      };
     });
   }
 }

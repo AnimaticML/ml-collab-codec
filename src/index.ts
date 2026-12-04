@@ -142,7 +142,12 @@ export {
 } from "./core/join.ts";
 export type { ParticipantViewArtifact } from "./core/participant-view.ts";
 export { readParticipantView } from "./core/participant-view.ts";
-export type { DurableStore, StoredHistory } from "./core/host.ts";
+export type {
+  CheckpointPublication,
+  DurableStore,
+  HostedTransitionGap,
+  StoredHistory,
+} from "./core/host.ts";
 export { AuthorityHost, StaleOwnerError } from "./core/host.ts";
 
 export type { ClientOptions, ClientSession, ClientStatus, TransactResult } from "./core/client.ts";

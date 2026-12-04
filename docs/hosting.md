@@ -21,6 +21,17 @@ checkpoints, installs a decision only after `committed`, and after `stale` or an
 outcome reloads checkpoint + tail and re-evaluates (a retry then finds its stored
 decision). A `fenced` result throws `StaleOwnerError`: another host owns the history.
 `host.subscribe` reports transitions in revision order across reloads.
+A throwing subscriber leaves the durable decision and delivery to other
+subscribers intact. Use `host.subscribeErrors` to receive callback errors.
+If the host reloads after part of the interval has been pruned,
+`host.subscribeGaps` reports the previous revision, current revision and
+retained horizon before any later transitions. Take a fresh authorized bootstrap
+before applying later events to a subscriber that missed the interval.
+
+A successful `host.checkpoint(retainTransitions)` returns its revision and
+`restartRetainedFrom`, the oldest edit base recoverable from that checkpoint.
+The live authority can retain more history. A superseded checkpoint attempt
+returns no publication result.
 
 ```ts
 import assert from "node:assert/strict";
