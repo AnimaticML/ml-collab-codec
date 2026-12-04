@@ -328,6 +328,44 @@ const cases = {
   restrictedMembership,
   declaredDestination,
   branchDestination,
+  independentSiblingRename,
 };
 cases[process.argv[2]]();
 console.log("NATIVE_TEMPLATES_OK");
+
+function independentSiblingRename() {
+  for (const changed of ["note", "name", "alias", "ancestor"]) {
+    const contract = { ...object({ name: string, note: string }, []), additionalProperties: true };
+    const answer = occurrence("answer", "Ada");
+    answer.props.values.person.note = "old";
+    const authority = create(definition("template", contract), answer);
+    const alice = join(authority, "alice");
+    const bob = join(authority, "bob");
+    const edit = submitSemanticPlan(alice, plan(alice));
+    const queued = alice.nextRequest();
+    assert.ok(queued);
+    bob.transact((b) => {
+      if (changed === "ancestor") b.set("answer", ["values", "person"], undefined);
+      else b.set("answer", ["values", "person", changed], "new");
+    });
+    assert.equal(submit(authority, bob, [alice]).outcome, "applied");
+    const decision = authority.submit(queued, { actor: "alice" });
+    assert.equal(decision.kind, "decided");
+    if (decision.transition) alice.receive(decision.transition);
+    alice.receive(decision.receipt);
+    if (changed !== "note") {
+      assert.equal(decision.receipt.outcome, "rejected");
+      assert.match(decision.receipt.reason, /^conflict:/);
+      continue;
+    }
+    assert.equal(decision.receipt.outcome, "applied", decision.receipt.reason);
+    assert.deepEqual(projectComposition(authority.getTable(), "answer")[0].values, {
+      person: { alias: "Ada", note: "new" },
+    });
+    assert.equal(alice.undo(edit.group).status, "requested");
+    assert.equal(submit(authority, alice).outcome, "applied");
+    assert.deepEqual(projectComposition(authority.getTable(), "answer")[0].values, {
+      person: { name: "Ada", note: "new" },
+    });
+  }
+}

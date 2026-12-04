@@ -165,6 +165,11 @@ export function normalizeProjectedComponentProps(
   raw: unknown,
   path: string,
   project?: (effective: JsonObject) => JsonObject,
+  assert: (
+    schema: JsonObject,
+    value: JsonObject,
+    path: string,
+  ) => Diagnostic[] = standardDiagnostics,
 ): NormalizeResult {
   const component = Object.hasOwn(profile.components, tag) ? profile.components[tag] : undefined;
   const walk: Walk = newWalk();
@@ -179,7 +184,7 @@ export function normalizeProjectedComponentProps(
   const normalized = normalizeObject(component.props, raw, path, 0, walk);
   const value = project?.(normalized) ?? normalized;
   const standard = profile.standardProps[tag];
-  const assertions = standard === undefined ? [] : standardDiagnostics(standard, value, path);
+  const assertions = standard === undefined ? [] : assert(standard, value, path);
   // A value dropped for a structural problem is already diagnosed at its path; the remaining
   // assertion failures elsewhere are reported too, so one error never hides another.
   const covered = (d: Diagnostic): boolean =>

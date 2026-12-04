@@ -7,6 +7,7 @@ import type { Table, TableNode } from "../core/table.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
 import { isJsonArray, isJsonObject } from "../core/types.ts";
 import { readFragment, validateFragmentBindings } from "./fragments.ts";
+import { draftVariantDiagnostics } from "./partial-variants.ts";
 import { fail, record, segments, token } from "./native.ts";
 
 interface Entry {
@@ -272,12 +273,20 @@ export function normalizeValues(
   values: JsonObject,
   at: string,
   project: (effective: JsonObject) => JsonObject,
+  missing: Set<string>,
 ): JsonObject {
   const profile = model.scopes.get(scope);
   if (profile === undefined && model.scopes.size === 0 && Object.keys(values).length === 0)
     return {};
   if (profile === undefined) fail(at, `unknown scope "${scope}"`);
-  const result = normalizeProjectedComponentProps(profile, "values", values, at, project);
+  const result = normalizeProjectedComponentProps(
+    profile,
+    "values",
+    values,
+    at,
+    project,
+    (schema, value, path) => draftVariantDiagnostics(schema, value, path, missing),
+  );
   const first = result.diagnostics[0];
   if (first !== undefined) fail(first.path, first.message);
   return result.value;

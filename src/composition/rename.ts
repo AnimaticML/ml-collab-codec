@@ -1,4 +1,4 @@
-import { getAtPath } from "../core/json-path.ts";
+import { getAtPath, type PropPath } from "../core/json-path.ts";
 import type { Table } from "../core/table.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
 import { isJsonArray, isJsonObject } from "../core/types.ts";
@@ -140,7 +140,7 @@ export function planCompositionRename(
   const row = table.get(definition);
   if (row?.tag !== "compositionDefinition") fail(definition, "unknown definition");
   const reads: ActionRead[] = [{ node: definition }, { node: definition, occurrenceScope: scope }];
-  const writes: { node: string; property: string; value: JsonValue }[] = [];
+  const writes: { node: string; property: string | PropPath; value: JsonValue | undefined }[] = [];
   for (const id of row.children) {
     const field = table.get(id);
     if (field === undefined) continue;
@@ -167,15 +167,27 @@ export function planCompositionRename(
     }
   }
   if (writes.length === 0) fail(from, "unknown semantic path");
+  const source = [...parts, oldName];
+  const target = [...parts, newName];
   for (const occurrence of compositionOccurrences(table, definition, scope)) {
     reads.push({ node: occurrence.id });
     for (const property of ["definition", "scope"]) reads.push({ node: occurrence.id, property });
     for (const id of [occurrence.id, ...occurrence.children]) {
-      reads.push({ node: id, property: "values" });
-      const values = table.get(id)?.props["values"];
-      if (!isJsonObject(values)) continue;
-      const value = renameValues(values, parts, oldName, newName);
-      if (value !== values) writes.push({ node: id, property: "values", value });
+      reads.push(
+        { node: id, property: "values", objectPath: source },
+        { node: id, property: "values", objectPath: target },
+      );
+      const props = table.get(id)?.props;
+      if (props === undefined) continue;
+      if (getAtPath(props, ["values", ...target]) !== undefined)
+        fail(newName, "data path already exists");
+      const value = getAtPath(props, ["values", ...source]);
+      if (value !== undefined) {
+        writes.push(
+          { node: id, property: ["values", ...source], value: undefined },
+          { node: id, property: ["values", ...target], value },
+        );
+      }
     }
   }
   return planSemanticAction(

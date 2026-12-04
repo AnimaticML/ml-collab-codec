@@ -65,3 +65,9 @@ test("C23 Projected bindings expose per-use activity from effective values", () 
 
 test("C24 Guarded actions insert a stable repeated item and update its featured link", () =>
   run("featured", "tests/fixtures/native-template-actions.mjs"));
+
+test("C23 Native rename composes with an independent sibling edit", () =>
+  run("independentSiblingRename", "tests/fixtures/native-template-rename.mjs"));
+
+test("C21 Report drafts and host-derived residual contracts round-trip independently", () =>
+  run("report", "tests/fixtures/native-template-specialization.mjs"));

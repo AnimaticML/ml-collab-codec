@@ -59,8 +59,8 @@ export function planSemanticAction(
     new Set(steps.map((step) => step.rule)).size !== steps.length
   )
     fail(policy, "rules require unique names in dependency order");
-  const readKey = ({ node, property, occurrenceScope }: ActionRead): string =>
-    JSON.stringify([node, property, occurrenceScope]);
+  const readKey = ({ node, property, objectPath, occurrenceScope }: ActionRead): string =>
+    JSON.stringify([node, property, objectPath, occurrenceScope]);
   const captured = new Map(reads.map((read) => [readKey(read), read]));
   let commands = 0;
   const maxEffects = Math.min(checks.maxEffects ?? 1024, 1024);
@@ -74,7 +74,12 @@ export function planSemanticAction(
         const property = typeof path === "string" ? path : path[0];
         if (typeof property !== "string") fail(policy, "expected a top-level property");
         const read = { node, property };
-        captured.set(readKey(read), read);
+        const keys = typeof path === "string" ? [] : path.slice(1);
+        const precise =
+          keys.length > 0 &&
+          keys.every((key) => typeof key === "string") &&
+          captured.has(readKey({ ...read, objectPath: keys }));
+        if (!precise) captured.set(readKey(read), read);
         builder.set(...args);
       },
       insertNode: (parent, index, { id, tag, props }) => {

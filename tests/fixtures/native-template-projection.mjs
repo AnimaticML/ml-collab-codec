@@ -352,4 +352,46 @@ function slotSources() {
   assert.equal(getText("fallback"), "Fallback moved");
 }
 slotSources();
+
+function partialObjectVariant() {
+  const branch = (layout, required) => ({
+    type: "object",
+    properties: { layout: { const: layout } },
+    required,
+  });
+  const contract = {
+    type: "object",
+    properties: { layout: string, appendix: string },
+    oneOf: [branch("summary", ["layout"]), branch("detailed", ["layout", "appendix"])],
+  };
+  const base = tableFor([
+    { ...definition, content: [field("report", "report", contract)] },
+    occurrence("draft", {}),
+  ]);
+  const authority = Authority.create("draft", "epoch", base, {
+    validators: [compositionValidator()],
+  });
+  const client = join(authority, "editor");
+  function fill(report) {
+    client.transact((builder) => builder.set("draft", ["values", "report"], report));
+    return submit(authority, client);
+  }
+  assert.equal(fill({ layout: "detailed" }).outcome, "applied");
+  const saved = serializeDocument(
+    fromTable(authority.getTable(), schema.id, schema.version),
+    schema,
+  );
+  const reopened = toTable(value(parseDocument(saved, schema)), createAllocator());
+  const [draft] = projectComposition(reopened, "draft");
+  assert.deepEqual(draft.values, { report: { layout: "detailed" } });
+  assert.deepEqual(draft.missing, ["report.appendix"]);
+  assert.deepEqual(new CompositionIndex().project(reopened, "draft"), [draft]);
+  assert.equal(fill({ layout: "detailed", appendix: 4 }).outcome, "rejected");
+  assert.equal(fill({ layout: "other" }).outcome, "rejected");
+  assert.equal(fill({ layout: "detailed", appendix: "References" }).outcome, "applied");
+  assert.deepEqual(projectComposition(authority.getTable(), "draft")[0].missing, []);
+  assert.equal(fill({ layout: "summary" }).outcome, "applied");
+  assert.deepEqual(projectComposition(authority.getTable(), "draft")[0].missing, []);
+}
+partialObjectVariant();
 console.log("NATIVE_TEMPLATES_OK");

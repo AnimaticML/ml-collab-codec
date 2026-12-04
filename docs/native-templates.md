@@ -189,3 +189,22 @@ fragment. A binding source also gives the item or occurrence owner, field ID and
 value path. Use that address to construct a source edit instead of matching
 visible text. `previewCompositionImpact` compares projections of dependent
 occurrences before and after a staged definition edit without submitting it.
+
+An object field with a `oneOf` can retain an unfinished answer when every
+branch requires the same discriminator and gives it a distinct string
+`const`. Once a supplied discriminator selects a branch, its absent declared
+members appear in `missing` with their full field paths. Supplied values still
+have to pass the selected branch's assertions. Completed answers and
+ordinary document schemas use their full JSON Schema checks.
+
+A guarded rename within an object reads the exact source and destination
+paths and checks their ancestor shapes. It can commute with writes to
+independent siblings. The request adds an optional `objectPath` field to an
+action read alongside its top-level `property`; read authorization can
+still use the top-level property. Authorities that predate this field
+reject requests using it, so upgrade them before sending new rename
+plans. Existing whole-property plans retain their original behavior.
+
+The [report specialization decision record](design/native-template-specialization.md)
+compares saving a partially filled occurrence with saving a host-derived reusable
+definition.

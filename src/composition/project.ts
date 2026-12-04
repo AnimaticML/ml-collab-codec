@@ -211,8 +211,14 @@ export function prepareOccurrence(
   const uses = conditionalUses(fields);
   return (owner: TableNode): CompositionResult => {
     const raw = record(owner.props["values"]);
-    const values = normalizeValues(model, scope, raw, owner.id, (effective) =>
-      projectVariantValues(raw, effective, uses, owner.id),
+    const branchMissing = new Set<string>();
+    const values = normalizeValues(
+      model,
+      scope,
+      raw,
+      owner.id,
+      (effective) => projectVariantValues(raw, effective, uses, owner.id),
+      branchMissing,
     );
     const activeFields = new Set(fields.filter((field) => active(field, values)));
     const bindings = fields.map((field): ProjectedBinding => {
@@ -232,7 +238,10 @@ export function prepareOccurrence(
       ...(field.requiredMembers ?? []),
     ]);
     const missing = [
-      ...new Set(required.filter((path) => readPath(values, path) === undefined)),
+      ...new Set([
+        ...branchMissing,
+        ...required.filter((path) => readPath(values, path) === undefined),
+      ]),
     ].sort();
     const rendered = resultContent(fragment, activeFields, values, owner.id, {
       kind: "definition",

@@ -1,10 +1,14 @@
 import { canonicalJson, DecodeError } from "./change-codec.ts";
+import { isSafeKey } from "./json-path.ts";
+import { isJsonObject, type JsonObject, type JsonValue } from "./types.ts";
 import type { Table, TableNode } from "./table.ts";
 
 export interface ActionRead {
   readonly node: string;
   /** A top-level property. Omitting both selectors reads the node's ordered children. */
   readonly property?: string;
+  /** Nested object keys relative to property, with ancestor shape checks. */
+  readonly objectPath?: readonly string[];
   /** The set of occurrences of this definition in the specified scope. */
   readonly occurrenceScope?: string;
 }
@@ -32,6 +36,28 @@ export function* compositionOccurrences(
       yield row;
 }
 
+function objectRead(props: JsonObject, property: string, keys: readonly string[]): JsonValue {
+  let value = Object.hasOwn(props, property) ? props[property] : undefined;
+  for (const [depth, key] of keys.entries()) {
+    if (!isJsonObject(value))
+      return [depth, value === null ? "null" : Array.isArray(value) ? "array" : typeof value];
+    value = Object.hasOwn(value, key) ? value[key] : undefined;
+  }
+  return value === undefined ? [] : [value];
+}
+
+function isObjectPath(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.length <= 24 &&
+    value.every(
+      (key: unknown) =>
+        typeof key === "string" && key.length > 0 && key.length <= 64 && isSafeKey(key),
+    )
+  );
+}
+
 function read(table: Table, target: ActionRead): string {
   const row = table.get(target.node);
   if (row === undefined) return canonicalJson([]);
@@ -42,7 +68,9 @@ function read(table: Table, target: ActionRead): string {
         .map(({ id }) => id)
         .sort(),
     ]);
-  const property = target.property;
+  const { property, objectPath } = target;
+  if (property !== undefined && objectPath !== undefined)
+    return canonicalJson([row.tag, objectRead(row.props, property, objectPath)]);
   return canonicalJson([
     row.tag,
     property === undefined
@@ -79,14 +107,15 @@ export function decodeActionGuards(value: unknown): ActionGuard[] {
     if (typeof item !== "object" || item === null || Array.isArray(item))
       throw new DecodeError(at, "expected action read");
     const raw = item as Record<string, unknown>;
-    const { node, property, occurrenceScope, expected } = raw;
+    const { node, property, objectPath, occurrenceScope, expected } = raw;
     if (
       Object.keys(raw).some(
-        (key) => !["node", "property", "occurrenceScope", "expected"].includes(key),
+        (key) => !["node", "property", "objectPath", "occurrenceScope", "expected"].includes(key),
       ) ||
       typeof node !== "string" ||
       node.length === 0 ||
       (property !== undefined && (typeof property !== "string" || property.length === 0)) ||
+      (objectPath !== undefined && (property === undefined || !isObjectPath(objectPath))) ||
       (occurrenceScope !== undefined &&
         (typeof occurrenceScope !== "string" ||
           occurrenceScope.length === 0 ||
@@ -95,11 +124,16 @@ export function decodeActionGuards(value: unknown): ActionGuard[] {
     )
       throw new DecodeError(at, "invalid action read");
     size +=
-      node.length + (property?.length ?? 0) + (occurrenceScope?.length ?? 0) + expected.length;
+      node.length +
+      (property?.length ?? 0) +
+      (occurrenceScope?.length ?? 0) +
+      expected.length +
+      (objectPath?.reduce((sum, key) => sum + key.length, 0) ?? 0);
     if (size > MAX_BYTES) throw new DecodeError(at, "action read budget exceeded");
     return {
       node,
       ...(property === undefined ? {} : { property }),
+      ...(objectPath === undefined ? {} : { objectPath: [...objectPath] }),
       ...(occurrenceScope === undefined ? {} : { occurrenceScope }),
       expected,
     };
