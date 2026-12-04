@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   RestrictedAuthority,
   SequenceAllocator,
@@ -32,7 +33,10 @@ export const schema = defineDocumentSchema({
   version: "1",
   rootTag: "game",
   components: {
-    game: { ...component({}, ["table", "hand"]), identity: "none" },
+    game: {
+      ...component({ lead: { ...text, enum: ["sun", "moon"] } }, ["table", "hand"]),
+      identity: "none",
+    },
     table: component({ label: text }, ["reveal"]),
     hand: { ...component({ owner: text }, ["card"]), regionOwner: "owner" },
     card: component({ rank: text, suit: text }),
@@ -46,39 +50,45 @@ const deck = [
   { id: "card-b", tag: "card", props: { rank: ranks[1], suit: "moon" } },
   { id: "card-extra", tag: "card", props: { rank: ranks[2], suit: "star" } },
 ];
-export function createGame(lead = "sun") {
+export function initialTable(lead) {
   const model = parseDocument(
-    '<game><table id="table" label="Lantern Table" /><hand id="a" owner="alice" /><hand id="b" owner="bob" /></game>',
+    `<game lead="${lead}"><table id="table" label="Lantern Table" /><hand id="a" owner="alice" /><hand id="b" owner="bob" /></game>`,
     schema,
   );
   if (!model.ok) throw new Error(JSON.stringify(model.diagnostics));
-  const game = new RestrictedAuthority(
-    schema,
-    "lantern-room",
-    "epoch-1",
-    toTable(model.value, createAllocator()),
-    [schemaValidator(schema)],
-  );
-  game.registerAction("deal", (table, principal, _args, builder) => {
-    if (principal !== "dealer" || table.has("card-a")) return false;
-    builder.insertNode("a", 0, deck[0]);
-    builder.insertNode("b", 0, deck[1]);
-    builder.insertNode("a", 1, deck[2]);
-    return true;
-  });
-  game.registerAction("play", (table, principal, { cardId }, builder) => {
-    const card = typeof cardId === "string" ? table.get(cardId) : undefined;
-    if (card?.tag !== "card" || table.get(card.parentId)?.props.owner !== principal) return false;
-    const revealed = table.get("table")?.children.length;
-    if (revealed === undefined || (revealed === 0 && card.props.suit !== lead)) return false;
-    builder.insertNode("table", revealed, {
-      id: `reveal-${card.id}`,
-      tag: "reveal",
-      props: { suit: card.props.suit },
-    });
-    builder.deleteNode(card.id);
-    return true;
-  });
+  return toTable(model.value, createAllocator());
+}
+
+export function gameRules(lead) {
+  return {
+    deal(table, principal, _args, builder) {
+      if (principal !== "dealer" || table.has("card-a")) return false;
+      builder.insertNode("a", 0, deck[0]);
+      builder.insertNode("b", 0, deck[1]);
+      builder.insertNode("a", 1, deck[2]);
+      return true;
+    },
+    play(table, principal, { cardId }, builder) {
+      const card = typeof cardId === "string" ? table.get(cardId) : undefined;
+      if (card?.tag !== "card" || table.get(card.parentId)?.props.owner !== principal) return false;
+      const revealed = table.get("table")?.children.length;
+      if (revealed === undefined || (revealed === 0 && card.props.suit !== lead)) return false;
+      builder.insertNode("table", revealed, {
+        id: `reveal-${card.id}`,
+        tag: "reveal",
+        props: { suit: card.props.suit },
+      });
+      builder.deleteNode(card.id);
+      return true;
+    },
+  };
+}
+
+export function createGame(lead = "sun") {
+  const game = new RestrictedAuthority(schema, "lantern-room", "epoch-1", initialTable(lead), [
+    schemaValidator(schema),
+  ]);
+  for (const [name, rule] of Object.entries(gameRules(lead))) game.registerAction(name, rule);
   game.registerAction("invalid", (table, principal, { cardId }, builder) => {
     const card = typeof cardId === "string" ? table.get(cardId) : undefined;
     if (card?.tag !== "card" || table.get(card.parentId)?.props.owner !== principal) return false;
@@ -192,6 +202,8 @@ async function saveViews(game) {
   }
 }
 
-await saveViews(runGame("sun"));
-runGame("moon");
-console.log("EXAMPLE_OK");
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await saveViews(runGame("sun"));
+  runGame("moon");
+  console.log("EXAMPLE_OK");
+}

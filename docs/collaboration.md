@@ -279,3 +279,17 @@ access, carries no ledger or history and is rejected by the authority checkpoint
 reader. The host manages access and durable storage. The renderer receives only
 participant data. Transferable games and durable private-match continuation have
 separate acceptance requirements.
+
+Run `bun test tests/acceptance/private-tabletop.test.ts` for the private-room
+restart scenario too. The durable adapter in
+`tests/fixtures/private-tabletop-restart.mjs` uses the same game rules and
+`AuthorityHost` with an isolated asynchronous store. The host admits only the
+exact edits its installed rule authorizes for the current actor. On restart it
+checks the saved rule pin before opening participant views. The trusted side
+retains the exact in-flight request envelope for retry. The durable ledger
+returns the prior receipt even after a checkpoint prunes its transition.
+The envelope and authoritative checkpoint stay on the server side.
+
+This proof uses an isolated store harness with ownership fencing. A production
+host supplies its own durable store and authenticated command transport.
+Participant bootstraps after restart contain scoped rows only.
