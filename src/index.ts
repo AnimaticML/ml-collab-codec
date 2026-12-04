@@ -89,9 +89,9 @@ export {
   mergeContainers,
   findOccurrence,
 } from "./core/builder-rich.ts";
-export { diffToChanges } from "./core/diff.ts";
+export { diffToChanges, previewDiff } from "./core/diff.ts";
 export { textHunks } from "./core/diff-text.ts";
-export type { TextHunk } from "./core/diff-text.ts";
+export type { TextDiffFallback, TextHunk } from "./core/diff-text.ts";
 
 export type { RequestId, AllocatorState, AllocatorStore } from "./core/identity.ts";
 export {
@@ -186,8 +186,20 @@ export {
   anchoredText,
   mapTextSelection,
 } from "./core/anchors.ts";
-export type { Proposal, ProposalRebase, TransitionSource } from "./core/proposal.ts";
-export { proposeEdit, rebaseProposal } from "./core/proposal.ts";
+export type {
+  Proposal,
+  ProposalRead,
+  ProposalReadReview,
+  ProposalRebase,
+  TransitionSource,
+} from "./core/proposal.ts";
+export {
+  captureProposalReads,
+  proposeEdit,
+  proposeScopedEdit,
+  rebaseProposal,
+  reviewProposal,
+} from "./core/proposal.ts";
 
 export type { AsyncState, DerivationContext, Scheduler } from "./runtime/derived.ts";
 export { DerivedGraph, DependencyCycleError } from "./runtime/derived.ts";

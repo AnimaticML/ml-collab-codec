@@ -4,6 +4,7 @@ import type { AuthoredBy, NodeSpec } from "./builder.ts";
 import { ChangeBuilder } from "./builder.ts";
 import { diffProps } from "./diff-values.ts";
 import { alignKeys } from "./diff-align.ts";
+import type { TextDiffFallback } from "./diff-text.ts";
 import { diffText } from "./diff-text.ts";
 import { ApplyError } from "./staging.ts";
 import type { Table, TableNode } from "./table.ts";
@@ -16,6 +17,7 @@ type Segment =
 
 interface DiffContext {
   readonly builder: ChangeBuilder;
+  readonly fallbacks: TextDiffFallback[] | undefined;
   /** Persisted ids present anywhere in the target: moved, never deleted and recreated. */
   readonly targetIds: ReadonlySet<string>;
 }
@@ -158,7 +160,7 @@ function diffContent(ctx: DiffContext, parentId: string, raw: readonly ContentIt
     if (segment === undefined) placeNew(ctx, parentId, pos, item);
     else if (segment.kind === "text") {
       segment.runs.forEach((run, k) => moveTo(ctx.builder, run.id, parentId, pos + k));
-      diffText(ctx.builder, segment.runs, item as string);
+      diffText(ctx.builder, segment.runs, item as string, ctx.fallbacks);
       pos += segment.runs.length - 1;
     } else {
       moveTo(ctx.builder, segment.row.id, parentId, pos);
@@ -176,12 +178,33 @@ function diffContent(ctx: DiffContext, parentId: string, raw: readonly ContentIt
  * differing root identity cannot be expressed and is rejected.
  */
 export function diffToChanges(table: Table, target: ComponentNode, author: AuthoredBy): Change[] {
+  return buildDiff(table, target, author);
+}
+
+export function previewDiff(
+  table: Table,
+  target: ComponentNode,
+  author: AuthoredBy,
+): {
+  readonly changes: readonly Change[];
+  readonly textFallbacks: readonly TextDiffFallback[];
+} {
+  const textFallbacks: TextDiffFallback[] = [];
+  return { changes: buildDiff(table, target, author, textFallbacks), textFallbacks };
+}
+
+function buildDiff(
+  table: Table,
+  target: ComponentNode,
+  author: AuthoredBy,
+  fallbacks?: TextDiffFallback[],
+): Change[] {
   const builder = new ChangeBuilder(table, author);
   const root = table.get(ROOT_ID);
   if (root === undefined) throw new ApplyError("missingNode", "table has no root");
   if (root.rootId !== target.id)
     throw new ApplyError("invalidTarget", "the document root identity cannot change");
-  const ctx = { builder, targetIds: persistedIds(target) };
+  const ctx = { builder, targetIds: persistedIds(target), fallbacks };
   reconcile(ctx, root, target);
   return [...builder.changes];
 }

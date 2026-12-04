@@ -1,5 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import type { ChangeBuilder } from "../../src/core/builder.ts";
+import {
+  captureProposalReads,
+  diffToChanges,
+  exportCheckpoint,
+  previewDiff,
+  proposeScopedEdit,
+  restoreAuthority,
+  reviewProposal,
+} from "../../src/index.ts";
+import type { ProposalRead, ProposalReadReview, TextDiffFallback } from "../../src/index.ts";
 import { anchoredText, mapTextSelection } from "../../src/index.ts";
 import type { TextSelection, TextSelectionResult } from "../../src/index.ts";
 import { textDoc } from "../support/docs.ts";
@@ -253,4 +263,77 @@ test("R34 Directional selection and original-content comparison survive run spli
     status: "removed",
     endpoint: "anchor",
   });
+});
+
+test("R29 Scoped proposal review detects changed, deleted, and unavailable reads", () => {
+  const base = doc();
+  const actor = { replica: "replica-a", seq: 1 };
+  const desired = fromTable(base, "id", "1").root;
+  const proposal = proposeScopedEdit(
+    { table: base, revision: 0, documentId: DOC, historyEpoch: EPOCH },
+    {
+      ...desired,
+      props: { ...desired.props, counter: 20 },
+    },
+    actor,
+  );
+  const reads: ProposalRead[] = captureProposalReads(base, [{ kind: "node", node: "p1" }]);
+  for (const [documentId, historyEpoch] of [
+    [DOC, "another"],
+    ["another", EPOCH],
+  ] as const) {
+    const other = Authority.create(documentId, historyEpoch, base);
+    expect(rebaseProposal(proposal, other)).toMatchObject({ status: "contextUnavailable" });
+    expect(other.getTable()).toBe(base);
+  }
+  const authority = Authority.create(DOC, EPOCH, base);
+  const transition = (seq: number, write: (builder: ChangeBuilder) => void) => {
+    const table = authority.getTable();
+    const result = authority.submit(
+      envelope("replica-b", seq, authority.getRevision(), build(table, "replica-b", seq, write)),
+      { actor: "b" },
+    );
+    expect(result).toMatchObject({ receipt: { outcome: "applied" } });
+  };
+  const verify = (status: ProposalReadReview["status"]) => {
+    const before = authority.getTable();
+    const result = reviewProposal(proposal, reads, authority);
+    expect(result.revision).toBe(authority.getRevision());
+    expect(result.proposal).toMatchObject({ status: "rebased" });
+    expect(result.reads[0]?.status).toBe(status);
+    expect(authority.getTable()).toBe(before);
+  };
+  transition(1, (b) => b.textInsert("r2", 0, "unrelated"));
+  verify("unchanged");
+  transition(2, (b) => b.textInsert("r1", 0, "changed"));
+  verify("changed");
+  transition(3, (b) => b.deleteNode("p1"));
+  verify("removed");
+  const reopened = restoreAuthority(exportCheckpoint(authority, { id: "id", version: "1" }), [], {
+    id: "id",
+    version: "1",
+  });
+  expect(reviewProposal(proposal, reads, reopened).reads[0]).toMatchObject({
+    status: "unavailable",
+  });
+  expect(proposal.baseRevision).toBe(0);
+});
+
+test("R29 Diff previews report text alignment fallback without changing effects", () => {
+  for (const length of [20, 1500, 2500]) {
+    const middle = "x".repeat(length);
+    const base = textDoc(`a${middle}b`);
+    const target = { ...fromTable(base, "id", "1").root, content: [`c${middle}d`] };
+    const author = { replica: "replica-a", seq: 1 };
+    const preview = previewDiff(base, target, author);
+    const fallback: TextDiffFallback[] =
+      length === 2500 ? [{ node: "t", from: 0, to: length + 2, reason: "alignmentBudget" }] : [];
+    expect(preview.textFallbacks).toEqual(fallback);
+    expect(preview.changes).toEqual(diffToChanges(base, target, author));
+    expect(fromTable(applyChanges(base, preview.changes), "id", "1").root).toEqual(target);
+    expect(
+      mapAnchor({ kind: "range", segments: [{ node: "t", from: 10, to: 15 }] }, preview.changes)
+        .status,
+    ).toBe(length === 2500 ? "removed" : "mapped");
+  }
 });

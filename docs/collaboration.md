@@ -299,3 +299,15 @@ local session. It publishes status without changing the document or sending a
 request. A deferred undo remains in an exported session until the original
 in-flight edit settles. If a join cannot restore the session's exact context,
 the deferred undo is left unapplied and history status explains why.
+
+Use `proposeScopedEdit` to pin a proposal to the document ID and history epoch
+of the base snapshot. Revision-only proposals from `proposeEdit` rely on the
+caller to select the matching history. Capture explicit anchor dependencies
+with `captureProposalReads` and call `reviewProposal` for a non-mutating report
+of changed, removed or unavailable reads at the current revision. The host
+decides how to handle stale assumptions. Later admission still validates the
+actual submitted request.
+
+`previewDiff` exposes the usual reversible changes alongside code-point ranges
+where the text alignment budget caused a coarse replacement. The ranges use
+the original run positions.

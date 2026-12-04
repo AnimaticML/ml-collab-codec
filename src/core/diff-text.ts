@@ -19,9 +19,17 @@ const MERGE_GAP = 2;
  * so distant edits stay separate and concurrent work between them survives.
  */
 export function textHunks(oldText: string, newText: string): TextHunk[] {
+  return collectHunks(oldText, newText);
+}
+
+function collectHunks(
+  oldText: string,
+  newText: string,
+  onFallback?: (from: number, to: number) => void,
+): TextHunk[] {
   const a = [...oldText];
   const b = [...newText];
-  const matches = alignKeys(a, b);
+  const matches = alignKeys(a, b, onFallback);
   const hunks: { from: number; to: number; insert: string[] }[] = [];
   let i = 0;
   let open: { from: number; to: number; insert: string[] } | undefined;
@@ -56,19 +64,40 @@ export function textHunks(oldText: string, newText: string): TextHunk[] {
   return hunks.map((hunk) => ({ from: hunk.from, to: hunk.to, insert: hunk.insert.join("") }));
 }
 
+export interface TextDiffFallback {
+  readonly reason: "alignmentBudget";
+  readonly node: string;
+  readonly from: number;
+  readonly to: number;
+}
+
 /**
  * Apply the hunks of a text segment's concatenated value onto its runs,
  * right to left so earlier offsets stay valid. Each hunk inserts at the end
  * of its replaced range (binding to the replaced content), then deletes it.
  */
-export function diffText(builder: ChangeBuilder, runs: readonly TableNode[], target: string): void {
+export function diffText(
+  builder: ChangeBuilder,
+  runs: readonly TableNode[],
+  target: string,
+  fallbacks?: TextDiffFallback[],
+): void {
   let start = 0;
   const spans = runs.map((run) => {
     const span = { run, start, length: [...textOf(run)].length };
     start += span.length;
     return span;
   });
-  for (const { from, to, insert } of textHunks(runs.map(textOf).join(""), target).reverse()) {
+  const hunks = collectHunks(runs.map(textOf).join(""), target, (from, to) => {
+    if (fallbacks === undefined) return;
+    for (const { run, start, length } of spans) {
+      const startInRun = Math.max(0, from - start);
+      const endInRun = Math.min(length, to - start);
+      if (endInRun > startInRun)
+        fallbacks.push({ reason: "alignmentBudget", node: run.id, from: startInRun, to: endInRun });
+    }
+  });
+  for (const { from, to, insert } of hunks.reverse()) {
     const host = spans.find((span) => to >= span.start && to <= span.start + span.length);
     if (insert.length > 0 && host !== undefined)
       builder.textInsert(host.run.id, to - host.start, insert);

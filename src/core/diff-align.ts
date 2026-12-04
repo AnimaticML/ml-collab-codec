@@ -9,7 +9,11 @@
 const LCS_CELL_LIMIT = 4_000_000;
 
 /** For each target index, the matched current index (or -1). */
-export function alignKeys(current: readonly string[], target: readonly string[]): number[] {
+export function alignKeys(
+  current: readonly string[],
+  target: readonly string[],
+  onFallback?: (from: number, to: number) => void,
+): number[] {
   const matches = target.map(() => -1);
   let prefix = 0;
   while (prefix < current.length && prefix < target.length && current[prefix] === target[prefix]) {
@@ -27,8 +31,11 @@ export function alignKeys(current: readonly string[], target: readonly string[])
   }
   const a = current.slice(prefix, current.length - suffix);
   const b = target.slice(prefix, target.length - suffix);
-  if (a.length > 0 && b.length > 0 && (a.length + 1) * (b.length + 1) <= LCS_CELL_LIMIT)
-    for (const [i, j] of lcsPairs(a, b)) matches[prefix + j] = prefix + i;
+  if (a.length > 0 && b.length > 0) {
+    if ((a.length + 1) * (b.length + 1) <= LCS_CELL_LIMIT)
+      for (const [i, j] of lcsPairs(a, b)) matches[prefix + j] = prefix + i;
+    else onFallback?.(prefix, current.length - suffix);
+  }
   return matches;
 }
 
