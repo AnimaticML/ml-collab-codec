@@ -311,3 +311,5 @@ actual submitted request.
 `previewDiff` exposes the usual reversible changes alongside code-point ranges
 where the text alignment budget caused a coarse replacement. The ranges use
 the original run positions.
+
+Use `previewUndo(client, groupId)` to display a retained own group’s current local availability. The query can report an eligible group, a conflict, a group waiting for its original receipt, or unsent work that can be cancelled locally. Authority still checks current constraints and permissions when it admits the eventual request.

@@ -10,6 +10,8 @@ import {
   SequenceAllocator,
   createAllocator,
   mapAnchor,
+  previewCompositionImpact,
+  type SemanticPlan,
   toTable,
   type Anchor,
   type AnchorResult,
@@ -80,3 +82,8 @@ if (request !== undefined) {
 const undo: UndoResult["status"] = client.undo().status;
 observed.push(undo);
 stop();
+
+function inspectDefinitionImpact(definition: string, plan: SemanticPlan): boolean {
+  return previewCompositionImpact(table, definition, plan).some((entry) => entry.changed);
+}
+void inspectDefinitionImpact;

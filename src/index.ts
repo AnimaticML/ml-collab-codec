@@ -156,7 +156,8 @@ export type { ClientOptions, ClientSession, ClientStatus, TransactResult } from 
 export type { HistoryStatus, SchemaRef } from "./core/client-types.ts";
 export { Client } from "./core/client.ts";
 export type { PendingEntry, RetainedIntent, RetainedStatus } from "./core/client-queue.ts";
-export type { UndoResult } from "./core/client-undo.ts";
+export { previewUndo } from "./core/client-undo.ts";
+export type { UndoAvailability, UndoResult } from "./core/client-undo.ts";
 export type { GroupRecord, Handle, HistoryExport } from "./core/history.ts";
 export type {
   CoalescingPolicy,

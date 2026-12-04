@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { previewUndo, type UndoAvailability } from "../../src/index.ts";
 import { schemaValidator } from "../../src/core/invariants.ts";
 import { ProtocolError } from "../../src/core/protocol.ts";
 import { ROOT_ID, textOf } from "../../src/core/table.ts";
@@ -104,6 +105,39 @@ describe("R16–R22 collaborative undo/redo and pending intent", () => {
     expect(result).toMatchObject({ status: "requested" });
     mixed.settle();
     expect(converged(mixed)).toBe("ab");
+  });
+
+  test("R17 Preview targeted undo without publishing or allocating", () => {
+    const room = new Room(listDoc({ title: "original", color: "gray" }));
+    const own = room.join("own", "replica-o");
+    const other = room.join("other", "replica-r");
+    const title = own.transact((b) => b.set(ROOT_ID, "title", "mine"));
+    if (title.status !== "applied") throw new Error("expected title edit");
+    expect(previewUndo(own, title.group).status).toBe("localOnly");
+    room.send("own");
+    expect(previewUndo(own, title.group).status).toBe("waitingForReceipt");
+    room.settle();
+    const color = own.transact((b) => b.set(ROOT_ID, "color", "red"));
+    if (color.status !== "applied") throw new Error("expected color edit");
+    room.settle();
+    other.transact((b) => b.set(ROOT_ID, "title", "theirs"));
+    room.settle();
+
+    const saved = own.exportSession();
+    const snapshot = own.getSnapshot();
+    const conflict: UndoAvailability = previewUndo(own, title.group);
+    expect(conflict.status).toBe("conflict");
+    expect(previewUndo(own, color.group)).toEqual({ status: "eligible", group: color.group });
+    expect(previewUndo(own, "unknown").status).toBe("unavailable");
+    expect(own.exportSession()).toEqual(saved);
+    expect(own.getSnapshot()).toBe(snapshot);
+    expect(own.nextRequest()).toBeUndefined();
+    const requested = own.undo(color.group);
+    expect(requested).toMatchObject({
+      status: "requested",
+      request: { seq: color.request.seq + 1 },
+    });
+    expect(previewUndo(own, color.group).status).toBe("pending");
   });
 
   test("R18 Conflicting cancellation is explicit and atomic", () => {
