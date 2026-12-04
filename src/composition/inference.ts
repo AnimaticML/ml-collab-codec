@@ -128,14 +128,16 @@ function contribute(
   requiredMembers: string[],
 ): void {
   const { properties, ...facts } = schema;
-  node.declared = true;
-  node.contract = combine(node.contract, facts, at);
-  if (isJsonArray(facts["required"])) {
-    for (const name of facts["required"]) {
-      if (typeof name !== "string") fail(at, "required member must have a declaration");
+  const required = facts["required"];
+  if (required !== undefined) {
+    if (!isJsonArray(required)) fail(at, "required must be an array of property names");
+    for (const name of required) {
+      if (typeof name !== "string") fail(at, "required must contain only property names");
       requiredMembers.push(`${path}.${name}`);
     }
   }
+  node.declared = true;
+  node.contract = combine(node.contract, facts, at);
   if (properties === undefined) return;
   if (!isJsonObject(properties)) fail(at, "properties must be an object");
   for (const [key, value] of Object.entries(properties)) {

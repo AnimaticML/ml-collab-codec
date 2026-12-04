@@ -22,7 +22,7 @@ import type {
 import { Publisher } from "./store.ts";
 import { runRedo, runUndo } from "./client-undo.ts";
 import { Inbox } from "./client-inbox.ts";
-import { checkSession, exportSession } from "./client-session.ts";
+import { checkSession, exportSession, restorePending } from "./client-session.ts";
 import type {
   ClientOptions,
   ClientSession,
@@ -58,7 +58,11 @@ export class Client implements DocumentStore {
       (restored === undefined
         ? { status: "empty" }
         : { status: "restored", revision: restored.revision });
-    const view = materialize(options.table, restored?.pending ?? [], restored?.retained ?? []);
+    const view = materialize(
+      options.table,
+      restorePending(restored?.pending ?? []),
+      restored?.retained ?? [],
+    );
     this.state = {
       confirmed: options.table,
       revision: options.revision,

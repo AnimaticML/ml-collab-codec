@@ -6,6 +6,7 @@ import type { PropPath } from "./json-path.ts";
 import { deepEqual } from "./normalize.ts";
 import type { Table } from "./table.ts";
 import { TEXT_TAG } from "./table.ts";
+import { ApplyError } from "./staging.ts";
 
 /**
  * Rich-text builders compile into the generic primitives (SPEC 7): a wrap
@@ -44,8 +45,11 @@ export function splitContainer(
   offset: number,
   spec: Omit<NodeSpec, "children">,
 ): string {
-  const tail = builder.split(run, offset);
+  const text = builder.read(run);
+  if (text?.tag !== TEXT_TAG || text.parentId !== container)
+    throw new ApplyError("invalidTarget", "split run must be a direct child of the container");
   const { parent, index } = builder.position(container);
+  const tail = builder.split(run, offset);
   const created = builder.insertNode(parent, index + 1, { ...spec, children: [] });
   const siblings = builder.current().get(container)?.children ?? [];
   siblings.slice(siblings.indexOf(tail)).forEach((child, i) => builder.moveNode(child, created, i));

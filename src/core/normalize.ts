@@ -122,18 +122,20 @@ function normalizeValue(
   }
   if (schema.variants === true || typeof value !== "object" || value === null)
     return copyJson(value, path, depth, walk);
+  const items = schema.items;
+  const array = Array.isArray(value);
+  if (
+    array ? items === undefined : schema.properties === undefined && schema.additional === undefined
+  )
+    return copyJson(value, path, depth, walk);
   if (!enter(value, path, depth, walk)) return undefined;
   walk.ancestors.add(value);
-  const items = schema.items;
-  const result: JsonValue = Array.isArray(value)
-    ? items === undefined
-      ? (copyJson(value, path, depth, walk) ?? [])
-      : value.map(
+  const result: JsonValue =
+    array && items !== undefined
+      ? value.map(
           (item, i) => normalizeValue(items, item, `${path}[${i}]`, depth + 1, walk) ?? null,
         )
-    : schema.properties !== undefined || schema.additional !== undefined
-      ? normalizeObject(schema, value as Readonly<Record<string, unknown>>, path, depth, walk)
-      : (copyJson(value, path, depth, walk) ?? {});
+      : normalizeObject(schema, value as Readonly<Record<string, unknown>>, path, depth, walk);
   walk.ancestors.delete(value);
   return result;
 }

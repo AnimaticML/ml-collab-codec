@@ -41,8 +41,7 @@ function decodeEntities(text: string): string {
       // Out-of-range code points stay literal text instead of throwing on hostile input.
       return Number.isSafeInteger(code) && code <= 0x10ffff ? String.fromCodePoint(code) : match;
     }
-    const named = NAMED_ENTITIES[body];
-    return named ?? match;
+    return Object.hasOwn(NAMED_ENTITIES, body) ? (NAMED_ENTITIES[body] ?? match) : match;
   });
 }
 

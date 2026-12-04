@@ -2,7 +2,6 @@ import { canonicalJson } from "../core/change-codec.ts";
 import { children } from "../core/table.ts";
 import type { Table } from "../core/table.ts";
 import type { PropertySchema } from "../core/schema.ts";
-import { propertyAtPath } from "../core/schema.ts";
 import type { CompositionInterface } from "./inference.ts";
 import { fail, segments } from "./native.ts";
 
@@ -32,8 +31,12 @@ export function resolveCompositionPath(
   intent: "use" | "create" = "use",
 ): CompositionPath | undefined {
   const parts = segments(path);
-  const root = model.scopes.get(scope)?.components["values"]?.props;
-  const contract = propertyAtPath(root, parts);
+  let contract = model.scopes.get(scope)?.components["values"]?.props;
+  for (const part of parts) {
+    const declared = contract?.properties;
+    if (declared === undefined || !Object.hasOwn(declared, part)) return undefined;
+    contract = declared[part];
+  }
   if (contract === undefined) return undefined;
   if (intent === "create") fail(path, `path already exists in scope "${scope}"`);
   return { scope, path, contract };

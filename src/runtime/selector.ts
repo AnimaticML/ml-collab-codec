@@ -26,8 +26,8 @@ export function createSelector<I extends readonly unknown[], T>(
         next.every((value, i) => Object.is(value, lastInputs?.[i]))
       )
         return lastValue as T;
-      lastInputs = next;
       lastValue = compute(...next);
+      lastInputs = next;
       return lastValue;
     },
   };

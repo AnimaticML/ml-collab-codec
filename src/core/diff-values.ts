@@ -83,7 +83,14 @@ function diffObject(
   after: JsonObject,
 ): void {
   const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();
-  for (const key of keys) diffValue(builder, node, [...path, key], before[key], after[key]);
+  for (const key of keys)
+    diffValue(
+      builder,
+      node,
+      [...path, key],
+      Object.hasOwn(before, key) ? before[key] : undefined,
+      Object.hasOwn(after, key) ? after[key] : undefined,
+    );
 }
 
 /** Diff a node's top-level props (each property is independently editable). */

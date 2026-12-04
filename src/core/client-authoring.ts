@@ -21,6 +21,10 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
+export function freezeEnvelope(bytes: string): RequestEnvelope {
+  return deepFreeze(JSON.parse(bytes) as RequestEnvelope);
+}
+
 /** The immutable submitted form of an entry at the current confirmed revision (canonical bytes, frozen). */
 export function envelopeFor(
   scope: { readonly documentId: string; readonly historyEpoch: string },
@@ -38,7 +42,7 @@ export function envelopeFor(
     changes: entry.working,
     meta: entry.meta,
   });
-  return deepFreeze(JSON.parse(bytes) as RequestEnvelope);
+  return freezeEnvelope(bytes);
 }
 
 /**

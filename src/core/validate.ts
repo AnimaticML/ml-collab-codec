@@ -91,9 +91,13 @@ function referenceIssues(table: Table, profile: SchemaProfile): Diagnostic[] {
       for (const [key, item] of Object.entries(value))
         walk(propertyAtPath(schema, [key]), item, `${path}.${key}`);
   };
-  for (const row of table.values())
-    if (componentHasRoles(profile, row.tag))
-      walk(getComponentSchema(profile, row.tag)?.props, row.props, `${row.id}.props`);
+  for (const row of table.values()) {
+    const schema = getComponentSchema(profile, row.tag)?.props;
+    if (!hasRoles(schema)) continue;
+    const path = `${row.id}.props`;
+    const { value } = normalizeComponentProps(profile, row.tag, row.props, path);
+    walk(schema, value, path);
+  }
   return [
     ...duplicates,
     ...references

@@ -14,10 +14,11 @@ export function isUnsafeKey(key: string): boolean {
 export interface Walk {
   readonly diagnostics: Diagnostic[];
   readonly ancestors: Set<object>;
+  readonly ownObjects: boolean;
 }
 
-export function newWalk(): Walk {
-  return { diagnostics: [], ancestors: new Set() };
+export function newWalk(ownObjects = false): Walk {
+  return { diagnostics: [], ancestors: new Set(), ownObjects };
 }
 
 /** Enter a container: bounded depth, no reference cycles. */
@@ -56,7 +57,9 @@ export function copyJson(
   if (Array.isArray(value))
     result = value.map((item, i) => copyJson(item, `${path}[${i}]`, depth + 1, walk) ?? null);
   else {
-    const out: Record<string, JsonValue> = {};
+    const out: Record<string, JsonValue> = walk.ownObjects
+      ? (Object.create(null) as Record<string, JsonValue>)
+      : {};
     for (const [key, item] of Object.entries(value)) {
       if (UNSAFE_KEYS.has(key)) {
         walk.diagnostics.push(diag("unsafeKey", `${path}.${key}`, `key "${key}" is not allowed`));

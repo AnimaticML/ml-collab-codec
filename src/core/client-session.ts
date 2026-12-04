@@ -1,3 +1,5 @@
+import { freezeEnvelope } from "./client-authoring.ts";
+import type { PendingEntry } from "./client-queue.ts";
 import type { SyncState } from "./client-state.ts";
 import type { ClientOptions, ClientSession } from "./client-types.ts";
 import type { HistoryExport } from "./history.ts";
@@ -25,6 +27,15 @@ export function checkSession(session: ClientSession, options: ClientOptions): vo
     (session.schema.id !== schema.id || session.schema.version !== schema.version)
   )
     throw new ProtocolError("unsupportedContext", "session was saved under a different schema");
+}
+
+/** Acquire immutable retry envelopes without taking ownership of the saved session. */
+export function restorePending(pending: readonly PendingEntry[]): PendingEntry[] {
+  return pending.map((entry) =>
+    entry.submitted === undefined
+      ? entry
+      : { ...entry, submitted: freezeEnvelope(JSON.stringify(entry.submitted)) },
+  );
 }
 
 /** The locally persisted session: pending requests with original bytes, retained intent, own history. */

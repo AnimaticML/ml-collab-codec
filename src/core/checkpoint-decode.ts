@@ -83,7 +83,7 @@ export function decodeRetained(
 }
 
 export function decodeLedger(value: unknown, scope: Scope, revision: number): LedgerExport {
-  const raw = fields(value ?? { receipts: [], replicas: [], groups: [] }, "ledger");
+  const raw = fields(value, "ledger");
   const keys = new Set<string>();
   const receipts = list(raw["receipts"], "ledger.receipts").map((item, i) => {
     const entry = fields(item, `ledger.receipts[${i}]`);

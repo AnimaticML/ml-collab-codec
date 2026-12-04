@@ -1,5 +1,6 @@
 import { Validator } from "@cfworker/json-schema";
 import type { JsonObject, JsonValue } from "./types.ts";
+import { copyJson, newWalk } from "./json-copy.ts";
 import { type Diagnostic, diag } from "./diagnostics.ts";
 import { JSON_SCHEMA_DIALECT } from "./schema-definition.ts";
 
@@ -47,7 +48,13 @@ function validatorFor(schema: JsonObject): Validator {
 }
 
 export function matchesStandardSchema(schema: JsonObject, value: JsonValue): boolean {
-  return validatorFor(schema).validate(value).valid;
+  const walk = newWalk(true);
+  const input = copyJson(value, "$", 0, walk);
+  return (
+    input !== undefined &&
+    walk.diagnostics.length === 0 &&
+    validatorFor(schema).validate(input).valid
+  );
 }
 
 /** `#/a/0/b` → `.a[0].b` appended to the caller's diagnostic path. */
@@ -73,7 +80,11 @@ export function standardDiagnostics(
   value: JsonValue,
   path: string,
 ): Diagnostic[] {
-  const result = validatorFor(schema).validate(value);
+  // The validator uses `in` for object members; JSON objects have no inherited keys.
+  const walk = newWalk(true);
+  const input = copyJson(value, path, 0, walk);
+  if (input === undefined || walk.diagnostics.length > 0) return walk.diagnostics;
+  const result = validatorFor(schema).validate(input);
   if (result.valid) return [];
   const seen = new Set<string>();
   const diagnostics: Diagnostic[] = [];
