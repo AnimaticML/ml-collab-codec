@@ -14,6 +14,8 @@ export interface ProjectedBinding {
   readonly owner: string;
   /** Whether this field use applies to the resolved variant. */
   readonly active: boolean;
+  /** The condition path when its effective value has yet to be supplied. */
+  readonly waitingFor?: string;
   readonly value: JsonValue | undefined;
 }
 
@@ -135,6 +137,8 @@ export interface CompositionOptions {
   readonly dependencies?: Readonly<Record<string, string>>;
   /** Host placement and reference-closure validation of complete results. */
   readonly validateResult?: (result: CompositionResult) => string | null;
+  /** Optional host check for supplied content while required inputs remain missing. */
+  readonly validateDraft?: (result: CompositionResult) => string | null;
 }
 
 export function prepareOccurrence(
@@ -163,13 +167,18 @@ export function prepareOccurrence(
       projectVariantValues(raw, effective, uses, owner.id),
     );
     const activeFields = new Set(fields.filter((field) => active(field, values)));
-    const bindings = fields.map((field) => ({
-      field: field.id,
-      path: field.path,
-      owner: owner.id,
-      active: activeFields.has(field),
-      value: readPath(values, field.path),
-    }));
+    const bindings = fields.map((field): ProjectedBinding => {
+      const conditionPath = field.condition?.path;
+      const waiting = conditionPath !== undefined && readPath(values, conditionPath) === undefined;
+      return {
+        field: field.id,
+        path: field.path,
+        owner: owner.id,
+        active: activeFields.has(field),
+        ...(waiting ? { waitingFor: conditionPath } : {}),
+        value: readPath(values, field.path),
+      };
+    });
     const required = [...activeFields].flatMap((field) => [
       ...(field.required ? [field.path] : []),
       ...(field.requiredMembers ?? []),
@@ -186,7 +195,8 @@ export function prepareOccurrence(
       missing,
       content: resultContent(fragment, activeFields, values),
     };
-    const diagnostic = missing.length === 0 ? options.validateResult?.(result) : null;
+    const validate = missing.length === 0 ? options.validateResult : options.validateDraft;
+    const diagnostic = validate?.(result);
     if (diagnostic != null) fail(owner.id, diagnostic);
     return result;
   };

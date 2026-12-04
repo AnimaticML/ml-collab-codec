@@ -67,7 +67,9 @@ Authoring reads the definition and its carriers. Filling edits values under the
 occurrence or item row. The result projection reads the same snapshot and identifies
 each binding's owner, field, and path for writeback. Each binding's `active` flag
 reports whether that field use applies to the resolved values. Uses sharing a
-path can have different activity. Missing required inputs are reported as paths. A conditional field with `when: { path, equals }` depends on an
+path can have different activity. An inactive binding has a `waitingFor` path
+when its condition input has no effective value. Missing required inputs are
+reported as paths. A conditional field with `when: { path, equals }` depends on an
 explicit path in its own scope. Use it for requiredness and to exclude data from
 inactive variants. Nested requirements apply only when their declaring field is active.
 Omitted values, nulls, and defaults follow effective-value normalization in the
@@ -79,10 +81,12 @@ projection falls back to removing inactive defaults without restoring them. Fals
 
 Bind a path to a fixed node ID and property, or use `$content` to supply fragment
 children. Definition validation checks fixed fragment structure and binding targets
-before any occurrence uses the definition. A node property can be bound once per
-scope. The host's `validateResult` option checks placement, content constraints,
-and reference closure of complete results. Use the field's contract for fragment
-constraints that must hold even when other fields are incomplete. Each result key
+before any occurrence uses the definition. Writers sharing a node property in the
+same scope must use equality conditions on one discriminator with distinct values.
+The host's `validateResult` option checks complete results. The optional
+`validateDraft` checks current content and missing paths while inputs are incomplete.
+Both callbacks use composition invalidation. For dependencies on other document
+rows, register a separate candidate validator that tracks those rows. Each result key
 is derived from the occurrence and owner IDs. Fixed fragment IDs are local source
 identities and can repeat across projections. Use `copyCompositionFragment` with a
 fresh allocator before inserting copies as ordinary host nodes. It remaps structural

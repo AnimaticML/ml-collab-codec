@@ -44,13 +44,26 @@ export function validateFragmentBindings(
   fields: readonly CompositionField[],
 ): void {
   const targets = bindingTargets(fragment);
-  const written = new Set<string>();
+  const written = new Map<string, { path: string; values: Set<string> } | null>();
   for (const field of fields) {
     if (field.target === undefined) continue;
     if (!targets.has(field.target)) fail(field.id, "binding points outside the fixed fragment");
     const key = canonicalJson([field.scope, field.target, field.property]);
-    if (written.has(key)) fail(field.id, "duplicate binding target");
-    written.add(key);
+    const previous = written.get(key);
+    const condition = field.condition;
+    if (condition === undefined) {
+      if (previous !== undefined) fail(field.id, "duplicate binding target");
+      written.set(key, null);
+      continue;
+    }
+    const value = canonicalJson(condition.equals);
+    if (previous === undefined) {
+      written.set(key, { path: condition.path, values: new Set([value]) });
+      continue;
+    }
+    if (previous === null || previous.path !== condition.path || previous.values.has(value))
+      fail(field.id, "duplicate binding target");
+    previous.values.add(value);
   }
 }
 

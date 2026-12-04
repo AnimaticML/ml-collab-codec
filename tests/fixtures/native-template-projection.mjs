@@ -1,14 +1,19 @@
 import assert from "node:assert/strict";
 import {
+  Authority,
   CompositionIndex,
   compositionComponents,
+  compositionValidator,
   createAllocator,
   decodeDocumentJson,
   defineDocumentSchema,
+  fromTable,
+  parseDocument,
   projectComposition,
+  serializeDocument,
   toTable,
 } from "ml-collab-codec";
-import { component, object, value } from "../../examples/lib/composition.mjs";
+import { component, join, object, submit, value } from "../../examples/lib/composition.mjs";
 
 const string = { type: "string" };
 const schema = defineDocumentSchema({
@@ -51,17 +56,20 @@ const content = [
   occurrence("short", { kind: "short", note: "Visible" }),
   occurrence("full", {}),
 ];
-const document = value(
-  decodeDocumentJson(
-    {
-      schemaId: schema.id,
-      schemaVersion: schema.version,
-      root: { id: "root", tag: "root", props: {}, content },
-    },
-    schema,
-  ),
-);
-const table = toTable(document, createAllocator());
+function tableFor(content) {
+  const document = value(
+    decodeDocumentJson(
+      {
+        schemaId: schema.id,
+        schemaVersion: schema.version,
+        root: { id: "root", tag: "root", props: {}, content },
+      },
+      schema,
+    ),
+  );
+  return toTable(document, createAllocator());
+}
+const table = tableFor(content);
 const index = new CompositionIndex();
 for (const [id, isFull] of [
   ["short", false],
@@ -85,4 +93,132 @@ for (const [id, isFull] of [
   assert.deepEqual(result.missing, isFull ? ["detail"] : []);
   assert.equal(result.content[0].props.text, isFull ? undefined : "Visible");
 }
+
+function sharedTarget() {
+  const binding = (id, when) =>
+    field(id, id, string, { when, target: "display", property: "text" });
+  const fields = [
+    field("kind", "kind", string),
+    field("other", "other", string),
+    binding("shortText", condition("short")),
+    binding("fullText", condition("full")),
+  ];
+  const withFields = (content) => ({ ...definition, content });
+  const draft = (content) =>
+    tableFor([
+      withFields(content),
+      occurrence("short", { kind: "short", shortText: "Excerpt" }),
+      occurrence("full", { kind: "full", fullText: "Report" }),
+    ]);
+  const base = draft(fields);
+  assert.equal(compositionValidator()(base, [], base), null);
+  const index = new CompositionIndex();
+  for (const [id, expected] of [
+    ["short", "Excerpt"],
+    ["full", "Report"],
+  ]) {
+    const cold = projectComposition(base, id);
+    assert.deepEqual(index.project(base, id), cold);
+    assert.equal(cold[0].content[0].id, "display");
+    assert.equal(cold[0].content[0].props.text, expected);
+    assert.deepEqual(
+      cold[0].bindings
+        .filter((binding) => binding.path.endsWith("Text"))
+        .map((binding) => binding.active),
+      id === "short" ? [true, false] : [false, true],
+    );
+  }
+  const invalidConditions = [undefined, condition("short"), { path: "other", equals: "full" }];
+  const authority = Authority.create("room", "epoch", base, {
+    schema,
+    validators: [compositionValidator()],
+  });
+  const alice = join(authority, "alice");
+  for (const invalid of invalidConditions) {
+    const bad = draft([...fields.slice(0, 3), binding("fullText", invalid)]);
+    assert.match(compositionValidator()(bad, [], bad), /duplicate binding target/);
+    alice.transact((b) => b.set("fullText", "when", invalid));
+    assert.match(submit(authority, alice).reason, /duplicate binding target/);
+  }
+  assert.equal(authority.getRevision(), 0);
+}
+
+function validateDraft() {
+  const fields = [
+    field("email", "email", string, { required: true }),
+    field("link", "link", string, { target: "display", property: "link" }),
+  ];
+  const base = tableFor([
+    { ...definition, content: fields },
+    occurrence("answer", { link: "available" }),
+  ]);
+  const calls = [];
+  const options = {
+    validateDraft: (result) => {
+      calls.push("draft");
+      assert.deepEqual(result.missing, ["email"]);
+      return result.content[0].props.link === "available" ? null : "unresolved draft link";
+    },
+    validateResult: () => {
+      calls.push("complete");
+      return null;
+    },
+  };
+  const valid = projectComposition(base, "answer", options);
+  assert.deepEqual(valid[0].missing, ["email"]);
+  const index = new CompositionIndex(options);
+  assert.deepEqual(index.project(base, "answer"), valid);
+  const authority = Authority.create("room", "epoch", base, {
+    schema,
+    validators: [compositionValidator(options)],
+  });
+  const alice = join(authority, "alice");
+  alice.transact((b) => b.set("answer", ["values", "link"], "missing-target"));
+  const invalid = alice.getSnapshot().table;
+  assert.deepEqual(
+    projectComposition(invalid, "answer", { validateResult: options.validateResult })[0].missing,
+    ["email"],
+  );
+  assert.throws(() => projectComposition(invalid, "answer", options), /unresolved draft link/);
+  assert.throws(() => index.project(invalid, "answer"), /unresolved draft link/);
+  assert.match(submit(authority, alice).reason, /unresolved draft link/);
+  assert.equal(authority.getRevision(), 0);
+  assert(!calls.includes("complete"));
+  alice.transact((b) => b.set("answer", ["values", "email"], "filled"));
+  assert.equal(submit(authority, alice).outcome, "applied");
+  assert.deepEqual(projectComposition(authority.getTable(), "answer", options)[0].missing, []);
+  assert(calls.includes("complete"));
+}
+
+function waitingActivity() {
+  const fields = [
+    field("kind", "kind", string),
+    field("detail", "detail", string, { required: true, when: condition("full") }),
+  ];
+  const base = tableFor([{ ...definition, content: fields }, occurrence("answer", {})]);
+  const reopened = value(
+    parseDocument(serializeDocument(fromTable(base, schema.id, schema.version), schema), schema),
+  );
+  const table = toTable(reopened, createAllocator());
+  const client = join(Authority.create("room", "epoch", table, { schema }), "alice");
+  const index = new CompositionIndex();
+  for (const [kind, active, waitingFor, missing] of [
+    [undefined, false, "kind", []],
+    ["short", false, undefined, []],
+    ["full", true, undefined, ["detail"]],
+  ]) {
+    if (kind !== undefined) client.transact((b) => b.set("answer", ["values", "kind"], kind));
+    const state = client.getSnapshot().table;
+    const cold = projectComposition(state, "answer");
+    assert.deepEqual(index.project(state, "answer"), cold);
+    const detail = cold[0].bindings.find((binding) => binding.field === "detail");
+    assert.equal(detail.active, active);
+    assert.equal(detail.waitingFor, waitingFor);
+    assert.deepEqual(cold[0].missing, missing);
+  }
+}
+
+sharedTarget();
+validateDraft();
+waitingActivity();
 console.log("NATIVE_TEMPLATES_OK");
