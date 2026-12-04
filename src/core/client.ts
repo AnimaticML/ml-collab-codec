@@ -2,14 +2,14 @@ import { guardAuthoring } from "./action-guards.ts";
 import type { GuardedAction } from "./action-guards.ts";
 import { ChangeBuilder } from "./builder.ts";
 import { AuthoringState, envelopeFor } from "./client-authoring.ts";
-import type { Exclusion, PendingEntry } from "./client-queue.ts";
+import type { PendingEntry } from "./client-queue.ts";
 import type { Step, SyncState } from "./client-state.ts";
-import { exclude, materialize, resyncedState } from "./client-state.ts";
+import { materialize, resyncedState } from "./client-state.ts";
 import { classify } from "./grouping.ts";
 import { UndoHistory } from "./history.ts";
 import type { RequestId } from "./identity.ts";
 import type { Table } from "./table.ts";
-import { requestKey, sameRequest } from "./identity.ts";
+import { cancelUnsent, dismissRetainedIntent } from "./client-intent.ts";
 import type { RequestEnvelope, RequestMeta, ServerEvent } from "./protocol.ts";
 import { ProtocolError } from "./protocol.ts";
 import type {
@@ -70,6 +70,11 @@ export class Client implements DocumentStore {
       retained: view.retained,
       visible: view.visible,
     };
+    const deferred = restored?.deferredUndo;
+    if (
+      view.pending.some((entry) => entry.meta.group === deferred && entry.submitted !== undefined)
+    )
+      this.deferredUndo = deferred;
     this.history =
       restored === undefined
         ? new UndoHistory(options.revision, options.undoLimit, options.recoveryLimit)
@@ -282,6 +287,7 @@ export class Client implements DocumentStore {
     this.publisher.batch(
       "restore",
       () => {
+        this.deferredUndo = undefined;
         this.history.forgetAll(revision);
         this.historyStatus = { status: "unavailable", reason };
         this.inbox.clear();
@@ -298,27 +304,12 @@ export class Client implements DocumentStore {
    * was queued. Eligibility is checked again when the queued cancellation runs.
    */
   cancel(request: RequestId): boolean {
-    if (!this.isUnsent(request)) return false;
-    return this.publisher.batch(
-      "reconcile",
-      () => {
-        if (!this.isUnsent(request)) return false;
-        this.commitStep(
-          exclude(
-            this.state,
-            new Map<string, Exclusion>([[requestKey(request), { kind: "drop" }]]),
-          ),
-        );
-        return true;
-      },
-      true,
-    );
+    return cancelUnsent(this, request);
   }
 
-  private isUnsent(request: RequestId): boolean {
-    return this.state.pending.some(
-      (entry) => entry.state === "unsent" && sameRequest(entry.id, request),
-    );
+  /** Dismiss one reviewed edit by its original request identity. */
+  dismissRetained(request: RequestId): boolean {
+    return dismissRetainedIntent(this, request);
   }
 
   undo(group?: string): UndoResult {
@@ -339,6 +330,6 @@ export class Client implements DocumentStore {
   }
 
   exportSession(): ClientSession {
-    return exportSession(this.options, this.state, this.history.export());
+    return exportSession(this.options, this.state, this.history.export(), this.deferredUndo);
   }
 }

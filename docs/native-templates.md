@@ -133,9 +133,11 @@ cross-document paths have their own identities and policies.
 
 ## Action admission
 
-`planSemanticAction` stages property writes, checks ordered trusted consequence
+`planSemanticAction` stages property writes and persisted leaf inserts, and checks ordered trusted consequence
 rules, and exposes the requested and consequent primitives. The caller supplies
 the read dependencies and policy version. Write guards are added automatically.
+A planned leaf insert supplies its persisted ID and guards the parent's child
+order. A consequence can use that same ID during preview and submission.
 A read can name a top-level property, a node's child order, or the occurrence IDs
 for a composition definition and scope. The planner bounds
 commands, rules and captured reads. Rules run once in declared dependency order.
@@ -175,3 +177,8 @@ scan. After that it uses affected rows and scans for dependents when a definitio
 changes. Changing a shared definition can reevaluate its full fan-out. Walking a
 large repeating collection still takes linear time in its item count, even when
 each surviving item can reuse its cached result.
+
+Use `CompositionIndex.projectItem(table, occurrenceId, ownerId)` for an editor
+pane keyed to one repeat item. It looks up the item by its stable owner ID and
+validates that it belongs to the named repeat. Use `project` for the ordered
+collection. Both entry points share the same per-item cache.

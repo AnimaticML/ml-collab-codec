@@ -202,21 +202,25 @@ export function prepareOccurrence(
   };
 }
 
-export function compositionInputs(table: Table, id: string) {
+export function compositionInputContext(table: Table, id: string) {
   const occurrence = table.get(id);
   if (occurrence?.tag !== "compositionOccurrence") fail(id, "unknown occurrence");
   const definitionId = token(occurrence.props["definition"], id);
   const definition = table.get(definitionId);
   if (definition?.tag !== "compositionDefinition") fail(id, "missing definition");
-  const items = children(table, id);
   const repeat = occurrence.props["repeat"];
   if (repeat !== undefined) {
     const path = token(repeat, id);
     // Repeat paths name the owned collection. The ordered child rows are its sole value carrier.
     if (occurrence.props["values"] !== undefined) fail(id, "repeated values belong to item rows");
     segments(path);
-  } else if (items.length !== 0) fail(id, "item rows require a repeat path");
-  return { occurrence, definition, owners: repeat === undefined ? [occurrence] : items };
+  } else if (occurrence.children.length !== 0) fail(id, "item rows require a repeat path");
+  return { occurrence, definition, repeated: repeat !== undefined };
+}
+
+export function compositionInputs(table: Table, id: string) {
+  const { occurrence, definition, repeated } = compositionInputContext(table, id);
+  return { occurrence, definition, owners: repeated ? children(table, id) : [occurrence] };
 }
 
 /** Rebuild one occurrence directly from persisted definitions, carriers and item rows. */

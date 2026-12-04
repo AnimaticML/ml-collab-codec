@@ -221,4 +221,39 @@ function waitingActivity() {
 sharedTarget();
 validateDraft();
 waitingActivity();
+
+function indexedItem() {
+  const definition = {
+    id: "items",
+    tag: "compositionDefinition",
+    props: { version: "1" },
+    content: [field("title", "title", string)],
+  };
+  const repeated = (id, items) => ({
+    ...occurrence(id),
+    props: { definition: "items", version: "1", scope: "form", repeat: "cards" },
+    content: items.map((id) => ({ id, tag: "compositionItem", props: { values: { title: id } } })),
+  });
+  const table = tableFor([
+    definition,
+    repeated(
+      "list",
+      Array.from({ length: 500 }, (_, i) => `item-${i}`),
+    ),
+    repeated("other", ["foreign"]),
+  ]);
+  const index = new CompositionIndex();
+  const one = index.projectItem(table, "list", "item-250");
+  assert.deepEqual(index.counts, { inferred: 1, evaluated: 1 });
+  assert.equal(one.owner, "item-250");
+  assert.deepEqual(one, projectComposition(table, "list")[250]);
+  assert.throws(() => index.projectItem(table, "list", "foreign"), /does not belong/);
+  const client = join(Authority.create("room", "epoch", table), "alice");
+  client.transact((builder) => builder.moveNode("item-250", "list", 0));
+  assert.equal(index.projectItem(client.getSnapshot().table, "list", "item-250"), one);
+  assert.equal(index.counts.evaluated, 1);
+  assert.equal(index.project(client.getSnapshot().table, "list")[0], one);
+  assert.equal(index.counts.evaluated, 500);
+}
+indexedItem();
 console.log("NATIVE_TEMPLATES_OK");

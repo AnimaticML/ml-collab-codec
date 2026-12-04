@@ -360,6 +360,68 @@ function frozenRetry() {
   }
 }
 
+function deferredUndo() {
+  for (const restored of [false, true, "legacy"])
+    for (const accepted of [false, true]) {
+      const schema = profile({ root: component({ title: string }) });
+      const base = table(schema, { title: "Draft" });
+      const authority = Authority.create("room", "epoch", base, {
+        schema,
+        authorize: () => accepted,
+      });
+      const original = connect(authority);
+      const edit = original.transact((b) => b.set(ROOT_ID, "title", "Edited"));
+      const bytes = original.nextRequest();
+      assert.equal(original.undo(edit.group).status, "deferred");
+      const session = JSON.parse(JSON.stringify(original.exportSession()));
+      if (restored === "legacy") delete session.deferredUndo;
+      const client = restored
+        ? new Client({
+            ...authority.scope(),
+            table: base,
+            revision: 0,
+            actor: "alice",
+            allocator: SequenceAllocator.ephemeral("restored"),
+            restore: session,
+          })
+        : original;
+      assert.deepEqual(client.resend(), bytes);
+      const decision = authority.submit(bytes, { actor: "alice" });
+      const events = decision.transition
+        ? [decision.transition, decision.receipt]
+        : [decision.receipt];
+      client.receive(events);
+      client.receive(events);
+      assert.equal(client.getStatus().unsent.length, accepted && restored !== "legacy" ? 1 : 0);
+      if (accepted && restored !== "legacy") {
+        const undo = client.nextRequest();
+        assert.equal(undo.replica, restored ? "restored" : original.replica);
+        assert.equal(authority.submit(undo, { actor: "alice" }).receipt.outcome, "applied");
+        assert.equal(authority.getTable().get(ROOT_ID).props.title, "Draft");
+      }
+    }
+}
+
+function dismissRetained() {
+  const schema = profile({ root: component({ title: string }) });
+  const base = table(schema, { title: "Draft" });
+  const authority = Authority.create("room", "epoch", base, { schema });
+  const client = connect(authority);
+  const edit = client.transact((b) => b.set(ROOT_ID, "title", "Edited"));
+  client.resync(base, 0, "review");
+  const snapshot = client.getSnapshot();
+  const updates = [];
+  client.subscribeStatus((status) => updates.push(status));
+  assert.equal(client.dismissRetained({ ...edit.request, replica: "another" }), false);
+  assert.equal(client.getStatus().retained.length, 1);
+  assert.equal(client.dismissRetained(edit.request), true);
+  assert.equal(client.dismissRetained(edit.request), false);
+  assert.equal(updates.length, 1);
+  assert.equal(client.getSnapshot(), snapshot);
+  assert.equal(client.nextRequest(), undefined);
+  const session = JSON.parse(JSON.stringify(client.exportSession()));
+  assert.deepEqual(session.retained, []);
+}
 const cases = {
   paths,
   required,
@@ -371,5 +433,7 @@ const cases = {
   references,
   ownProperties,
   frozenRetry,
+  deferredUndo,
+  dismissRetained,
 };
 cases[process.argv[2]]();

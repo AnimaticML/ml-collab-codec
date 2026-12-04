@@ -43,6 +43,7 @@ export function exportSession(
   options: ClientOptions,
   state: SyncState,
   history: HistoryExport,
+  deferredUndo?: string,
 ): ClientSession {
   const { documentId, historyEpoch, actor, schemaRef } = options;
   return JSON.parse(
@@ -56,6 +57,7 @@ export function exportSession(
       pending: state.pending,
       retained: state.retained,
       history,
+      ...(deferredUndo === undefined ? {} : { deferredUndo }),
     }),
   ) as ClientSession;
 }

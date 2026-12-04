@@ -62,3 +62,6 @@ test("C23 Fragment copies combine common and uniquely selected oneOf reference r
 
 test("C23 Projected bindings expose per-use activity from effective values", () =>
   run("activity", "tests/fixtures/native-template-projection.mjs"));
+
+test("C24 Guarded actions insert a stable repeated item and update its featured link", () =>
+  run("featured", "tests/fixtures/native-template-actions.mjs"));

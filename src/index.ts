@@ -172,8 +172,20 @@ export type {
   StatusEvent,
 } from "./core/store.ts";
 export type { ChangeSummary } from "./core/summary.ts";
-export type { Anchor, AnchorResult, TextSegment } from "./core/anchors.ts";
-export { mapAnchor, mapAnchorFrom, anchoredContent } from "./core/anchors.ts";
+export type {
+  Anchor,
+  AnchorResult,
+  TextSegment,
+  TextSelection,
+  TextSelectionResult,
+} from "./core/anchors.ts";
+export {
+  mapAnchor,
+  mapAnchorFrom,
+  anchoredContent,
+  anchoredText,
+  mapTextSelection,
+} from "./core/anchors.ts";
 export type { Proposal, ProposalRebase, TransitionSource } from "./core/proposal.ts";
 export { proposeEdit, rebaseProposal } from "./core/proposal.ts";
 

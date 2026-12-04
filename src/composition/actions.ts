@@ -1,6 +1,6 @@
 import { ChangeBuilder } from "../core/builder.ts";
 import type { PropPath } from "../core/json-path.ts";
-import type { JsonValue } from "../core/types.ts";
+import type { JsonObject, JsonValue } from "../core/types.ts";
 import type { Change } from "../core/change.ts";
 import type { Client } from "../core/client.ts";
 import type { CandidateValidator } from "../core/invariants.ts";
@@ -15,6 +15,12 @@ export interface ActionStep {
   readonly rule: string;
   readonly apply: (builder: {
     set(node: string, path: PropPath | string, value: JsonValue | undefined): void;
+    /** Insert a leaf with a persisted ID shared by preview and submission. */
+    insertNode(
+      parent: string,
+      index: number,
+      spec: { readonly id: string; readonly tag: string; readonly props?: JsonObject },
+    ): string;
   }) => void;
 }
 
@@ -71,6 +77,18 @@ export function planSemanticAction(
         captured.set(readKey(read), read);
         builder.set(...args);
       },
+      insertNode: (parent, index, { id, tag, props }) => {
+        if (++commands > maxEffects) fail(policy, "action effect budget exceeded");
+        if (typeof id !== "string" || id.length === 0)
+          fail(policy, "planned insert needs a persisted ID");
+        const read = { node: parent };
+        captured.set(readKey(read), read);
+        return builder.insertNode(parent, index, {
+          id,
+          tag,
+          ...(props === undefined ? {} : { props }),
+        });
+      },
     });
     for (const change of builder.changes.slice(effects.length))
       effects.push({ rule: step.rule, requested: index === 0, change });
@@ -93,8 +111,16 @@ export function submitSemanticPlan(client: Client, plan: SemanticPlan) {
   return client.transact(
     (builder) => {
       for (const { change } of plan.effects) {
-        if (change.kind !== "set") fail(plan.policy, "unsupported planned primitive");
-        builder.set(change.node, change.path, change.after);
+        if (change.kind === "set") {
+          builder.set(change.node, change.path, change.after);
+        } else if (
+          change.kind === "nodeInsert" &&
+          change.subtree.persisted &&
+          change.subtree.children.length === 0
+        ) {
+          const { id, tag, props } = change.subtree;
+          builder.insertNode(change.parent, change.index, { id, tag, props });
+        } else fail(plan.policy, "unsupported planned primitive");
       }
     },
     { policy: plan.policy, guards: plan.guards, rules: plan.effects.map(({ rule }) => rule) },

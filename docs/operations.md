@@ -161,3 +161,10 @@ assert.deepEqual(transformPair(one, two), {
 
 The exhaustive evidence is the pair matrix (all 13×13 ordered kind pairs, both origin
 precedences) in `reports/ot-pair-coverage.md`.
+
+Use `mapTextSelection` to map a continuous, directional editor selection
+through one publication. It preserves endpoint affinities and identifies a
+removed endpoint. For comments anchored to original content, use `mapAnchor`
+with a range. Compare their selected text with `anchoredText`; this comparison
+is independent of run splits, while `anchoredContent` retains its existing
+fingerprint format.

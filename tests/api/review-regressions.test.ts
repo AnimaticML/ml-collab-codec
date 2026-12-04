@@ -12,6 +12,8 @@ const regressions = {
   references: "authority admission checks effective default references",
   ownProperties: "validation and diff ignore inherited JSON members",
   frozenRetry: "restored submissions retain independent frozen retry bytes",
+  deferredUndo: "restored sessions resume one deferred undo after acceptance",
+  dismissRetained: "reviewed retained edits can be dismissed independently",
 };
 for (const [name, title] of Object.entries(regressions)) {
   test(title, () => {

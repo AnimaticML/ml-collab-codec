@@ -166,8 +166,9 @@ function unavailableSession(
   revision: number,
   reason: string,
 ): ClientSession {
+  const { deferredUndo: _deferredUndo, ...rest } = session;
   return {
-    ...session,
+    ...rest,
     revision,
     pending: [],
     retained: [
@@ -220,7 +221,13 @@ export function joinClient(options: JoinOptions): Client {
             table: snap.table,
             revision: snap.revision,
             restore: unavailableSession(restore, snap.revision, "session context is not retained"),
-            historyStatus: { status: "unavailable", reason: "session context is not retained" },
+            historyStatus: {
+              status: "unavailable",
+              reason:
+                restore.deferredUndo === undefined
+                  ? "session context is not retained"
+                  : "session context is not retained; deferred undo was not resumed",
+            },
           })
         : new Client({ ...base, table: at, revision: restore.revision, restore });
   }

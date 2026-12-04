@@ -2,11 +2,20 @@ import { children } from "../core/table.ts";
 import type { JsonObject } from "../core/types.ts";
 import type { Table, TableNode } from "../core/table.ts";
 import { compileComposition } from "./inference.ts";
-import { compositionInputs, prepareOccurrence } from "./project.ts";
+import { compositionInputContext, compositionInputs, prepareOccurrence } from "./project.ts";
 import type { CompositionOptions, CompositionResult } from "./project.ts";
+import { fail } from "./native.ts";
 
 function sameRows(a: readonly TableNode[], b: readonly TableNode[]): boolean {
   return a.length === b.length && a.every((row, i) => row === b[i]);
+}
+
+interface PreparedOccurrence {
+  readonly compiled: ReturnType<typeof compileComposition>;
+  readonly definition: TableNode;
+  readonly occurrence: string;
+  readonly evaluate: ReturnType<typeof prepareOccurrence>;
+  readonly items: WeakMap<TableNode, CompositionResult>;
 }
 
 /** Snapshot-to-snapshot memoization over persistent row identities. */
@@ -26,16 +35,7 @@ export class CompositionIndex {
       readonly result: readonly CompositionResult[];
     }
   >();
-  private readonly prepared = new WeakMap<
-    JsonObject,
-    {
-      readonly compiled: ReturnType<typeof compileComposition>;
-      readonly definition: TableNode;
-      readonly occurrence: string;
-      readonly evaluate: ReturnType<typeof prepareOccurrence>;
-      readonly items: WeakMap<TableNode, CompositionResult>;
-    }
-  >();
+  private readonly prepared = new WeakMap<JsonObject, PreparedOccurrence>();
   private inferred = 0;
   private evaluated = 0;
 
@@ -47,15 +47,35 @@ export class CompositionIndex {
 
   project(table: Table, id: string): readonly CompositionResult[] {
     const { occurrence, definition, owners } = compositionInputs(table, id);
+    const prepared = this.prepare(table, occurrence, definition);
+    const cached = this.results.get(occurrence);
+    if (
+      cached !== undefined &&
+      cached.compiled === prepared.compiled &&
+      sameRows(cached.owners, owners)
+    )
+      return cached.result;
+    const result = owners.map((owner) => this.projectOwner(prepared, owner));
+    this.results.set(occurrence, { compiled: prepared.compiled, owners, result });
+    return result;
+  }
+
+  /** Project one item by stable owner ID without walking the repeated collection. */
+  projectItem(table: Table, id: string, ownerId: string): CompositionResult {
+    const { occurrence, definition, repeated } = compositionInputContext(table, id);
+    const owner = table.get(ownerId);
+    if (!repeated || owner?.tag !== "compositionItem" || owner.parentId !== occurrence.id)
+      fail(ownerId, `item does not belong to repeated occurrence "${id}"`);
+    return this.projectOwner(this.prepare(table, occurrence, definition), owner);
+  }
+
+  private prepare(table: Table, occurrence: TableNode, definition: TableNode): PreparedOccurrence {
     const fields = children(table, definition.id);
     const old = this.definitions.get(definition);
     const compiled =
       old !== undefined && sameRows(old.fields, fields)
         ? old.compiled
         : this.rebuild(table, definition, fields);
-    const cached = this.results.get(occurrence);
-    if (cached !== undefined && cached.compiled === compiled && sameRows(cached.owners, owners))
-      return cached.result;
     let prepared = this.prepared.get(occurrence.props);
     if (
       prepared === undefined ||
@@ -72,17 +92,16 @@ export class CompositionIndex {
       };
       this.prepared.set(occurrence.props, prepared);
     }
-    const { items, evaluate } = prepared;
-    const result = owners.map((owner) => {
-      const known = items.get(owner);
-      if (known !== undefined) return known;
-      const projected = evaluate(owner);
-      items.set(owner, projected);
-      this.evaluated += 1;
-      return projected;
-    });
-    this.results.set(occurrence, { compiled, owners, result });
-    return result;
+    return prepared;
+  }
+
+  private projectOwner({ items, evaluate }: PreparedOccurrence, owner: TableNode) {
+    const known = items.get(owner);
+    if (known !== undefined) return known;
+    const projected = evaluate(owner);
+    items.set(owner, projected);
+    this.evaluated += 1;
+    return projected;
   }
 
   private rebuild(table: Table, definition: TableNode, fields: readonly TableNode[]) {

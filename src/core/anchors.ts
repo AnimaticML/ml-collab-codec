@@ -48,11 +48,27 @@ export type AnchorResult =
   | { readonly status: "removed"; readonly reason: string }
   | { readonly status: "unavailable"; readonly reason: string };
 
+type TextPoint = Extract<Anchor, { kind: "point" }>;
+type TextRange = Extract<Anchor, { kind: "range" }>;
+
+export interface TextSelection {
+  readonly anchor: TextPoint;
+  readonly focus: TextPoint;
+}
+
+export type TextSelectionResult =
+  | { readonly status: "mapped"; readonly selection: TextSelection }
+  | { readonly status: "removed"; readonly endpoint: keyof TextSelection; readonly reason: string };
+
+type PointMapping =
+  | { readonly status: "mapped"; readonly anchor: TextPoint }
+  | { readonly status: "removed"; readonly reason: string };
+
 function removedNodes(change: Change): ReadonlySet<string> {
   return change.kind === "nodeDelete" ? subtreeIds(change.subtree) : new Set();
 }
 
-function mapPoint(anchor: Extract<Anchor, { kind: "point" }>, change: Change): AnchorResult {
+function mapPoint(anchor: TextPoint, change: Change): PointMapping {
   const { node, offset } = anchor;
   if (removedNodes(change).has(node))
     return { status: "removed", reason: "the text run was deleted" };
@@ -172,6 +188,32 @@ export function mapAnchor(anchor: Anchor, changes: readonly Change[]): AnchorRes
   return { status: "mapped", anchor: current };
 }
 
+/** Map both directional endpoints through the same ordered publication. */
+export function mapTextSelection(
+  initial: TextSelection,
+  changes: readonly Change[],
+): TextSelectionResult {
+  let { anchor, focus } = initial;
+  for (const change of changes) {
+    const nextAnchor = mapPoint(anchor, change);
+    if (nextAnchor.status === "removed") return { ...nextAnchor, endpoint: "anchor" };
+    const nextFocus = mapPoint(focus, change);
+    if (nextFocus.status === "removed") return { ...nextFocus, endpoint: "focus" };
+    anchor = nextAnchor.anchor;
+    focus = nextFocus.anchor;
+  }
+  return { status: "mapped", selection: { anchor, focus } };
+}
+
+function segmentText(table: Table, segment: TextSegment): string {
+  return [...textOf(table.get(segment.node))].slice(segment.from, segment.to).join("");
+}
+
+/** Compare selected original text independently of how it is divided into runs. */
+export function anchoredText(table: Table, range: TextRange): string {
+  return range.segments.map((segment) => segmentText(table, segment)).join("");
+}
+
 /** Map from a known revision using a transition source; missing history is explicit, never a guess. */
 export function mapAnchorFrom(
   anchor: Anchor,
@@ -201,9 +243,7 @@ export function anchoredContent(table: Table, anchor: Anchor): string | undefine
     case "point":
       return table.has(anchor.node) ? "" : undefined;
     case "range":
-      return anchor.segments
-        .map((s) => [...textOf(table.get(s.node))].slice(s.from, s.to).join(""))
-        .join("\u0000");
+      return anchor.segments.map((segment) => segmentText(table, segment)).join("\u0000");
     case "occurrence": {
       const value = getAtPath(table.get(anchor.node)?.props ?? {}, [...anchor.path, anchor.index]);
       return value === undefined ? undefined : canonicalJson(value);

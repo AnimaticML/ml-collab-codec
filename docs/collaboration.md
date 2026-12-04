@@ -293,3 +293,9 @@ The envelope and authoritative checkpoint stay on the server side.
 This proof uses an isolated store harness with ownership fencing. A production
 host supplies its own durable store and authenticated command transport.
 Participant bootstraps after restart contain scoped rows only.
+
+`client.dismissRetained(requestId)` removes one reviewed retained edit from the
+local session. It publishes status without changing the document or sending a
+request. A deferred undo remains in an exported session until the original
+in-flight edit settles. If a join cannot restore the session's exact context,
+the deferred undo is left unapplied and history status explains why.

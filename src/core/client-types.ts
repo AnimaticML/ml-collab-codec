@@ -61,6 +61,8 @@ export interface ClientSession {
   readonly pending: readonly PendingEntry[];
   readonly retained: readonly RetainedIntent[];
   readonly history: HistoryExport;
+  /** Own undo intent waiting for an in-flight member's receipt. */
+  readonly deferredUndo?: string;
 }
 
 export type TransactResult =

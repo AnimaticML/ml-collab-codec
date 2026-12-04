@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { ChangeBuilder } from "../../src/core/builder.ts";
+import { anchoredText, mapTextSelection } from "../../src/index.ts";
+import type { TextSelection, TextSelectionResult } from "../../src/index.ts";
+import { textDoc } from "../support/docs.ts";
 import { anchoredContent, mapAnchor, mapAnchorFrom } from "../../src/core/anchors.ts";
 import type { Anchor } from "../../src/core/anchors.ts";
 import { applyChanges } from "../../src/core/apply.ts";
@@ -210,3 +213,44 @@ function diffStep(a: Table, source: string): Change[] {
   return proposeEdit({ table: a, revision: 0 }, parsed.value.root, { replica: "replica-h", seq: 1 })
     .changes as Change[];
 }
+
+test("R34 Directional selection and original-content comparison survive run splits", () => {
+  const base = textDoc("AB\0CD");
+  const point = (offset: number, affinity: "before" | "after") =>
+    ({ kind: "point", node: "t", offset, affinity }) as const;
+  const selection: TextSelection = { anchor: point(5, "before"), focus: point(0, "after") };
+  const range: Anchor = { kind: "range", segments: [{ node: "t", from: 0, to: 5 }] };
+  const draft = build(base, "replica-a", 1, (b) => {
+    b.textInsert("t", 2, "X");
+    b.split("t", 3);
+  });
+  const next = applyChanges(base, draft);
+  const mapped: TextSelectionResult = mapTextSelection(selection, draft);
+  expect(mapped).toMatchObject({
+    status: "mapped",
+    selection: {
+      anchor: { offset: 3, affinity: "before" },
+      focus: { node: "t", offset: 0, affinity: "after" },
+    },
+  });
+  const tracked = mapAnchor(range, draft);
+  if (tracked.status !== "mapped" || tracked.anchor.kind !== "range") throw new Error("setup");
+  expect(anchoredText(next, tracked.anchor)).toBe(anchoredText(base, range));
+  expect(anchoredText(next, tracked.anchor)).toBe("AB\0CD");
+  const merged = build(next, "replica-a", 2, (b) => b.merge("t"));
+  const afterMerge = mapAnchor(tracked.anchor, merged);
+  if (afterMerge.status !== "mapped" || afterMerge.anchor.kind !== "range")
+    throw new Error("setup");
+  const joined = applyChanges(next, merged);
+  expect(anchoredText(joined, afterMerge.anchor)).toBe("AB\0CD");
+  const deleteOne = build(joined, "replica-a", 3, (b) => b.textDelete("t", 3, 1));
+  const reduced = mapAnchor(afterMerge.anchor, deleteOne);
+  if (reduced.status !== "mapped" || reduced.anchor.kind !== "range") throw new Error("setup");
+  expect(anchoredText(applyChanges(joined, deleteOne), reduced.anchor)).toBe("ABCD");
+  if (mapped.status !== "mapped") throw new Error("setup");
+  const removed = build(next, "replica-a", 4, (b) => b.deleteNode(mapped.selection.anchor.node));
+  expect(mapTextSelection(mapped.selection, removed)).toMatchObject({
+    status: "removed",
+    endpoint: "anchor",
+  });
+});
