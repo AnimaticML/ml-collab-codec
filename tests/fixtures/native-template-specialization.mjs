@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   Authority,
   compositionComponents,
@@ -55,6 +56,7 @@ function published(version, defaultLayout) {
     content: [
       field("layout", { ...string, enum: ["summary", "detailed"], default: defaultLayout }),
       field("unitSystem", { ...string, enum: ["metric", "imperial"], default: "imperial" }),
+      field("medium", { ...string, const: "report", default: "report" }),
       field("title", { ...string, minLength: 1 }, { ...bind("title", "text"), required: true }),
       field(
         "date",
@@ -219,7 +221,112 @@ function residualInstances(source) {
   assert.equal(project(table, "first").content[0].props.edition, undefined);
 }
 
+const publicationId = "example.catalog/reports";
+const fingerprint = (file) => createHash("sha256").update(file).digest("hex");
+
+function publishResidual(source, entry, applied) {
+  const definition = derive(source, applied);
+  const file = save(tableFor(definition, occurrence(definition, "draft", {})));
+  const descriptor = {
+    kind: "report-specialization-example/1",
+    entry,
+    source: { id: publicationId, version: source.props.version },
+    applied,
+    fingerprint: fingerprint(file),
+  };
+  return { file, descriptor };
+}
+
+function explainResidual(file, { catalog, descriptor } = {}) {
+  const table = open(file);
+  assert.equal(compositionValidator()(table, [], table), null);
+  const result = project(table, "draft");
+  const hash = fingerprint(file);
+  const claimed = descriptor ?? catalog?.get(hash);
+  const valid =
+    claimed?.kind === "report-specialization-example/1" &&
+    claimed.fingerprint === hash &&
+    typeof claimed.entry === "string" &&
+    claimed.entry.length > 0 &&
+    typeof claimed.source?.id === "string" &&
+    claimed.source.id.length > 0 &&
+    typeof claimed.source?.version === "string" &&
+    claimed.source.version.length > 0 &&
+    claimed.applied !== null &&
+    typeof claimed.applied === "object" &&
+    !Array.isArray(claimed.applied) &&
+    Object.keys(claimed.applied).length > 0 &&
+    Object.entries(claimed.applied).every(
+      ([key, answer]) =>
+        ["layout", "unitSystem"].includes(key) &&
+        table.get(`report-${key}`)?.props.contract.const === answer,
+    );
+  const unit = result.values.unitSystem === "metric" ? "metricUnit" : "imperialUnit";
+  return {
+    provenance: valid
+      ? { entry: claimed.entry, source: claimed.source, fixed: claimed.applied }
+      : undefined,
+    authoredConst: table.get("report-medium").props.contract.const,
+    defaultUnit: result.values[unit],
+    unresolved: result.missing,
+  };
+}
+
+function specializationHandoff(source) {
+  const choices = [
+    ["report-metric-detail", { layout: "detailed", unitSystem: "metric" }, "m", "km"],
+    ["report-imperial-summary", { layout: "summary", unitSystem: "imperial" }, "ft", "mi"],
+  ];
+  const siblings = choices.map(([entry, applied]) => publishResidual(source, entry, applied));
+  const later = published("2", "summary");
+  const newer = save(tableFor(later, occurrence(later, "draft", {})));
+  const catalog = new Map(siblings.map(({ descriptor }) => [descriptor.fingerprint, descriptor]));
+  assert.equal(explainResidual(newer, { catalog }).provenance, undefined);
+  for (const [{ file, descriptor }, [entry, fixed, defaultUnit, alternate]] of siblings.map(
+    (sibling, index) => [sibling, choices[index]],
+  )) {
+    const expected = {
+      provenance: { entry, source: { id: publicationId, version: "1" }, fixed },
+      authoredConst: "report",
+      defaultUnit,
+      unresolved: ["date", "title"],
+    };
+    assert.deepEqual(explainResidual(file, { catalog }), expected);
+    assert.deepEqual(
+      explainResidual(file, { descriptor: JSON.parse(JSON.stringify(descriptor)) }),
+      expected,
+    );
+    assert.deepEqual(explainResidual(file), { ...expected, provenance: undefined });
+    const mismatched = siblings.find(
+      (candidate) => candidate.descriptor.entry !== entry,
+    ).descriptor;
+    assert.deepEqual(explainResidual(file, { descriptor: mismatched }), {
+      ...expected,
+      provenance: undefined,
+    });
+
+    const stored = fromTable(open(file), schema.id, schema.version).root.content[0];
+    const unit = fixed.unitSystem === "metric" ? "metricUnit" : "imperialUnit";
+    const occurrenceTable = tableFor(
+      stored,
+      occurrence(stored, "uses-alternate", { [unit]: alternate }),
+    );
+    assert.equal(project(occurrenceTable, "uses-alternate").content[0].props.unit, alternate);
+    assert.deepEqual(project(occurrenceTable, "uses-alternate").missing, ["date", "title"]);
+  }
+
+  const legacy = derive(source, choices[0][1]);
+  const legacyFile = save(tableFor(legacy, occurrence(legacy, "draft", {})));
+  assert.deepEqual(explainResidual(legacyFile), {
+    provenance: undefined,
+    authoredConst: "report",
+    defaultUnit: "m",
+    unresolved: ["date", "title"],
+  });
+}
+
 const source = published("1", "summary");
 fillOneInstance(source);
 residualInstances(source);
+specializationHandoff(source);
 console.log("NATIVE_TEMPLATES_OK");

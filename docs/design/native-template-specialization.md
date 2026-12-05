@@ -44,3 +44,31 @@ representation. This fixture does not propose an API for general derivation.
 Run `bun run build` followed by
 `node tests/fixtures/native-template-specialization.mjs`. The fixture also
 runs through `tests/acceptance/native-templates.test.ts`.
+
+## Provenance on handoff
+
+The fixture compares two residuals derived from publication 1 of
+`example.catalog/reports` while publication 2 is also available. The two
+residuals carry different catalog entry IDs. Both continue to project from
+their saved definitions. The source identity is a stable catalog identifier,
+independent of the local definition ID. The exact source version and applied
+path/value pairs explain the locked inputs. The derived entry ID identifies
+one sibling even when its local definition ID matches the other's.
+
+A host catalog can attach this information when it controls publication and
+opening. The fixture keys that lookup by the digest of the exact saved file.
+A recipient outside that catalog can get the same explanation if the sender
+includes a small descriptor alongside the residual. The fixture binds this
+descriptor to the residual bytes, rejects a sibling's descriptor for the
+wrong file, and confirms that the decisions match the executable constraints.
+A digest checks which file the descriptor refers to. Reliable source
+attribution still depends on how the recipient acquired the descriptor.
+
+Keep provenance in host-owned metadata for catalog use. For direct handoff,
+use a host-owned sidecar or package manifest associated with the same bytes.
+The residual remains a normal Codec document. An older file or a residual
+with only its document bytes can still be opened and validated. The editor
+can show the effective constraints and missing inputs without claiming how
+they originated. The fixture includes an authored const, an overridable unit
+default, and two required unanswered fields. It changes no shared Codec
+source format.
