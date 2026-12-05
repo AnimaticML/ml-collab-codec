@@ -1,0 +1,1 @@
+<dg-document id="offline-example" kind="template" locale="ru-RU" title="Offline sample"><dg-template id="offline-template"><dg-body><dg-paragraph id="offline-edit">North &amp; South &lt;review&gt;.</dg-paragraph><dg-paragraph id="offline-keep">Keep this paragraph.</dg-paragraph></dg-body></dg-template></dg-document>
