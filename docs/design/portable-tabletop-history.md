@@ -32,3 +32,30 @@ real World and Shell room path.
 [Decision](https://github.com/AnimaticML/ml-collab-codec/issues/65) ·
 [Transfer implementation](https://github.com/AnimaticML/ml-collab-codec/issues/69) ·
 [Product integration](https://github.com/AnimaticML/ml-collab-codec/issues/68)
+
+## Lantern Table Codec reference
+
+Run `bun run build` and `node examples/portable-tabletop.mjs`. The example
+reads the game from an observer's public view and explicitly selects the
+starting table label and lead suit and the sequence of public reveals.
+The file contains the starting and current documents and the ordered public
+changes that connect them. It uses the example-specific
+`lantern-table.public-history/1` envelope with schema `lantern-table-public@1`
+and rules `lantern-turn-order@1`. Private-only actions do not create public
+revisions. Export assigns new stable reveal IDs based on play order, so
+internal card IDs have no place in the file.
+
+The recipient opens the saved file without a session in the source room.
+The example checks that two public plays can be replayed from the start,
+creates an independent local document from an intermediate position, and
+edits that copy. The original source and its participants retain their
+state. Wrong pins, a participant snapshot, and a current document that
+does not match replay are rejected.
+
+Shell owns who may download the open document and how its file picker
+opens a new World copy. World owns the authored game setup and renderer.
+This reference checks the Codec boundary for the single game. The actual
+Animanta download and import with an independent recipient still depend on
+World admission in Shell. This reference does not prescribe a generic
+portable format for other games or expose private match continuation.
+[Shell World admission](https://github.com/AnimaticML/ml-collab-shell/issues/171)
