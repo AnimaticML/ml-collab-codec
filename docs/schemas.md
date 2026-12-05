@@ -151,3 +151,9 @@ that preserves the supplied data and passes that branch's wire schema. A value
 that cannot be encoded unambiguously raises a diagnostic. The provider decoder
 removes nullable wire placeholders inside a variant only when the reconstructed
 value validates against the complete native variant contract.
+
+Closed provider objects can carry only named properties. An open native
+object, including one that omits `additionalProperties`, is reported as a
+wire incompatibility. The encoder accepts an instance containing only its
+named members and reports the property path if a supplied member would be
+lost. This applies to component properties, native trees and row projections.

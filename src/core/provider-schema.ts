@@ -119,6 +119,10 @@ function emitObject(
     ctx.incompatibilities.push(
       `${path}: typed dynamic keys cannot be represented by a closed provider object`,
     );
+  else if (raw["additionalProperties"] !== false)
+    ctx.incompatibilities.push(
+      `${path}: untyped dynamic keys cannot be represented by a closed provider object`,
+    );
   out["type"] = "object";
   out["properties"] = emitted;
   out["required"] =

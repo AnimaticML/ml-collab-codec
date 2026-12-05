@@ -394,6 +394,7 @@ test("MR16 Typed dictionary entries preserve data and account for wire schema li
         props: {
           type: "object",
           properties: { metrics: { type: "object", additionalProperties: { type: "integer" } } },
+          additionalProperties: false,
         },
       },
     },

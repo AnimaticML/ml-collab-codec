@@ -26,3 +26,13 @@ for (const [name, title] of Object.entries(regressions)) {
     expect(result.exitCode).toBe(0);
   });
 }
+
+test("closed provider routes report and reject loss of open-object members", () => {
+  ensureFreshBuild();
+  const result = Bun.spawnSync(["node", "tests/fixtures/provider-open-object.mjs"], {
+    cwd: root,
+    stderr: "pipe",
+  });
+  expect(result.stderr.toString()).toBe("");
+  expect(result.exitCode).toBe(0);
+});
