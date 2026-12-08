@@ -502,6 +502,12 @@ annotations from a provider schema only when their function remains accounted fo
 in the adapter/runtime contract. Nonportable Zod transforms also need an explicit
 error or registered runtime-only check [Z1].
 
+A closed object can share its fields across `oneOf` branches that each narrow the
+same required string field to a distinct `const`. Provider export emits complete
+closed alternatives, and decoding checks the original `oneOf`. Intersections
+that add branch-specific fields, combine arbitrary assertions on the discriminator,
+or use reference branches are outside this translation.
+
 ### 12.1. Optional values
 
 Use the section-3 simplification. Optional values can be nullable on providers that

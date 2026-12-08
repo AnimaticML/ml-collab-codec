@@ -1,4 +1,5 @@
 import { canonicalJson } from "./change-codec.ts";
+import { sharedDiscriminatorBranches } from "./provider-variants.ts";
 import { matchesStandardSchema, withDefinitions } from "./schema-standard.ts";
 import type { ComponentNode, JsonObject, JsonValue } from "./types.ts";
 import { isJsonArray, isJsonObject } from "./types.ts";
@@ -25,7 +26,7 @@ function decodeVariant(
   const contract = withDefinitions(schema, definitions);
   if (matchesStandardSchema(contract, value)) return value;
   const valid = new Map<string, JsonValue>();
-  for (const branch of branches) {
+  for (const branch of sharedDiscriminatorBranches(schema) ?? branches) {
     const candidate = decodeValue(value, branch, definitions, true);
     if (matchesStandardSchema(contract, candidate)) valid.set(canonicalJson(candidate), candidate);
   }

@@ -1,5 +1,6 @@
 import type { JsonObject, JsonValue } from "./types.ts";
 import { isJsonObject } from "./types.ts";
+import { sharedDiscriminatorBranches } from "./provider-variants.ts";
 import type { ProviderProfile } from "./provider-profiles.ts";
 
 /**
@@ -145,13 +146,18 @@ export function emitSchema(raw: JsonObject, path: string, ctx: EmitContext): Jso
   if (typeof raw["$ref"] === "string") return emitReference(raw["$ref"], path, ctx);
   const out: Record<string, JsonValue> = {};
   for (const key of ANNOTATIONS) if (typeof raw[key] === "string") out[key] = raw[key];
-  const variants = (raw["oneOf"] ?? raw["anyOf"]) as readonly JsonValue[] | undefined;
+  const shared = sharedDiscriminatorBranches(raw);
+  const variants = shared ?? ((raw["oneOf"] ?? raw["anyOf"]) as readonly JsonValue[] | undefined);
   if (variants !== undefined) {
     out["anyOf"] = variants.map((branch, i) =>
       emitSchema(isJsonObject(branch) ? branch : {}, `${path}.anyOf[${i}]`, ctx),
     );
     ctx.enforced.push(`${path}:anyOf`);
     if ("oneOf" in raw) ctx.localOnly.push(`${path}:oneOf exclusivity`);
+  }
+  if (shared !== undefined) {
+    for (const key of OBJECT_KEYS) if (key in raw) ctx.localOnly.push(`${path}:${key}`);
+    return out;
   }
   if (typeof raw["type"] === "string") {
     out["type"] = raw["type"];

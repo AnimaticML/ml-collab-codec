@@ -36,3 +36,13 @@ test("closed provider routes report and reject loss of open-object members", () 
   expect(result.stderr.toString()).toBe("");
   expect(result.exitCode).toBe(0);
 });
+
+test("provider routes preserve shared fields in closed discriminated objects", () => {
+  ensureFreshBuild();
+  const result = Bun.spawnSync(["node", "tests/fixtures/provider-shared-discriminator.mjs"], {
+    cwd: root,
+    stderr: "pipe",
+  });
+  expect(result.stderr.toString()).toBe("");
+  expect(result.exitCode).toBe(0);
+});
