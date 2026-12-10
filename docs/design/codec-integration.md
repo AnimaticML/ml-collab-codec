@@ -46,8 +46,7 @@ persistence. Dispose subscriptions and reject stale asynchronous results as docu
 ## Integrate and verify
 
 Pin a compatible commit and follow the repository's [installation guide](https://github.com/AnimaticML/ml-collab-codec/blob/main/docs/installation.md).
-The inspected checkout is private-to-registry (`private: true`), consumed by pinned Git
-checkout/path and built exports; do not assume an npm release. Use public exports,
+Consume the built exports from the pinned Git artifact. Use public exports,
 not source deep imports. Verify the built consumer in its actual runtime.
 
 Use the maintained guides for [schemas](https://github.com/AnimaticML/ml-collab-codec/blob/main/docs/schemas.md),
@@ -55,7 +54,7 @@ Use the maintained guides for [schemas](https://github.com/AnimaticML/ml-collab-
 [collaboration](https://github.com/AnimaticML/ml-collab-codec/blob/main/docs/collaboration.md),
 [hosting](https://github.com/AnimaticML/ml-collab-codec/blob/main/docs/hosting.md) and
 [runtime ownership](https://github.com/AnimaticML/ml-collab-codec/blob/main/docs/runtime.md).
-Read the equivalents at the selected commit; these links locate the current guides.
+Use the guides at the selected commit.
 
 Exercise actual public APIs and the relevant host/presentation integration. A
 headless scenario is a cheap proof of fit, not a mandatory stage before an application

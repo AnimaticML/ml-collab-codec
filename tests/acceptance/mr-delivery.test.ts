@@ -87,7 +87,7 @@ describe("MR42–MR44 consumer documentation, performance evidence, and delivery
 
   test("MR44 Evidence delivery is complete and consistent", () => {
     // Every remediation family has a row (and the inventory guard requires a named test).
-    const acceptance = read("ACCEPTANCE.md");
+    const acceptance = read("docs/acceptance.md");
     for (let i = 1; i <= 46; i += 1) {
       const id = `MR${String(i).padStart(2, "0")}`;
       expect({ id, listed: new RegExp(`^\\| ${id} \\|`, "m").test(acceptance) }).toEqual({
@@ -103,9 +103,11 @@ describe("MR42–MR44 consumer documentation, performance evidence, and delivery
     expect(mutation).not.toContain("SURVIVED");
     expect(mutation.match(/^## /gm)?.length).toBeGreaterThanOrEqual(15);
     // Guides linked from the index exist; SPEC records the remediation contracts.
-    for (const [, link] of read("docs/README.md").matchAll(/\]\(([a-z-]+\.md)\)/g))
+    for (const [, link] of read("docs/design.md").matchAll(/\]\(([a-z-]+\.md)\)/g))
       expect(existsSync(resolve(root, "docs", link ?? ""))).toBe(true);
-    expect(read("SPEC.md")).toContain("## 19. Remediation");
+    expect(read("docs/specification.md")).toContain(
+      "## 19. Schema, diff, hosting, and distribution",
+    );
     expect(read("README.md")).toContain("docs/installation.md");
     // The historical review probes, ported to the current API and ownership contract, pass
     // against the built package (the original file stays unchanged as evidence).

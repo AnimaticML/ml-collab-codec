@@ -19,7 +19,7 @@ async function collectTests(directory: string): Promise<TestSource[]> {
 }
 
 async function main(): Promise<void> {
-  const spec = await readFile(resolve(root, "ACCEPTANCE.md"), "utf8");
+  const spec = await readFile(resolve(root, "docs", "acceptance.md"), "utf8");
   const ids = [...spec.matchAll(/^\|\s*((?:MR|[CSIOPVQR])\d{2})\s*\|/gm)].flatMap((match) =>
     match[1] === undefined ? [] : [match[1]],
   );

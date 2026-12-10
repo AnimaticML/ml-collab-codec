@@ -19,7 +19,7 @@ counterexamples stay pinned as regressions with their seed and explanation.
 
 ## Test families
 
-`ACCEPTANCE.md` maps every scenario ID (baseline C/S/I/O/P/V/Q, the OT revision R01–R54, and
+The [acceptance inventory](acceptance.md) maps every scenario ID (baseline C/S/I/O/P/V/Q, the OT revision R01–R54, and
 the remediation MR01–MR44, and the causal own-undo repair MR45–MR46) to the files with its assertions. Highlights:
 
 - **Operation algebra**: every ordered pair of the 13 primitive kinds at boundary geometries,
@@ -37,29 +37,15 @@ the remediation MR01–MR44, and the causal own-undo repair MR45–MR46) to the 
   history on restart, schema constraint omission); each must be killed by an assertion.
 - **Distribution**: a clean clone of the current commit is built and consumed by a separate
   package on Node and Bun and by a declarations-only TypeScript consumer.
-- **Docs**: every `ts` block in `README.md` and `docs/` runs as a program.
+- **Docs**: each `ts` example in the root introduction and the top-level API guides runs as a program.
 
 Finite seeded runs and fault lists are evidence of what was exercised, not a proof.
 
 ## Performance
 
-`reports/benchmarks.md` records medians and p95s on Word-like documents of 30–500 pages
-with schema validation, history, and copy-on-acquisition enabled. On the recorded
-machine, keystrokes and their admission stay well under a millisecond at every size;
-paragraph inserts and moves on a 10,000-child root cost a few milliseconds; parse,
-serialize, `toTable`, full validation, and whole-document proposals are linear full scans
-(hundreds of milliseconds at 500 pages). A text run is one string, so typing inside a very
-long run (hundreds of thousands of characters) costs time linear in that run. Numbers are
-for that environment only.
-
-## Known limits
-
-- One authority per document (scalar-prefix profile); no multi-writer or offline-merge mode.
-- Anonymous siblings have positional identity in diffs; very long child lists fall back to a
-  coarse middle replacement in `diffToChanges`.
-- Restricted participants receive projected diffs on reveal or hide; anonymous content that
-  is newly revealed gets participant-local handles.
-- Provider profiles are dated documentation evidence; live probes are opt-in and have not
-  been run in this repository.
-- Nested props and child arrays of rows are not frozen at runtime; mutating borrowed views
-  through casts is outside the contract.
+Use representative Word-like documents, validation, history and
+copy-on-acquisition. Record median and p95, environment, seeds and workloads.
+Measure local edits, structural changes, whole-document operations and long
+text runs separately. Fast-path performance does not justify skipping
+validation, ownership isolation or history checks. Publish evidence with
+the measured configuration and avoid universal timing promises.

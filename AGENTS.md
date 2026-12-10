@@ -18,40 +18,30 @@ Write each issue so a developer can pick it up without the review conversation. 
 
 ## Deliverable and authority
 
-`SPEC.md` describes the reusable library. Apply its accepted contracts to the current
-assignment. All repository-facing prose,
-identifiers, diagnostics, tests, and comments should be English; multilingual text
-fixtures are intentional.
+Start with [Codec product design](docs/design.md), then read the owning
+[behavioral specification](docs/specification.md) and [acceptance criteria](docs/acceptance.md).
+These documents define target behavior. [PLANS.md](PLANS.md) records the implementation
+state and GitHub Issues own the remaining work. Explicit owner direction takes
+precedence. Preserve accepted product behavior and resolve reversible engineering
+choices autonomously. All repository-facing prose, identifiers, diagnostics, tests,
+and comments are English; multilingual text fixtures are intentional.
 
-Authority order: latest explicit owner instruction, the OT revision v3 handoff
-(`OT_REVISION_HANDOFF.md`, `OT_REVISION_ACCEPTANCE.md`), `SPEC.md`, acceptance
-outcomes, then implementation choices. `REFERENCES.md` records the source handoffs
-and their superseded clauses. External libraries are references, not product
-requirements. SPEC §18 records the implemented v3 decisions; keep it current.
+The collaboration contract uses one scalar-prefix logical authority per document,
+paired inclusion transformation, forward rebasing with private recovery, replica
+request identity, stable effect origins and self-contained reversible records.
+Collaborative own-group undo and redo preserve foreign work. Do not substitute
+snapshot restoration, reject-all concurrency, or a multi-writer model.
 
-Revision v3 fixes the collaboration model: one logical authority per document with a
-scalar confirmed prefix, paired inclusion transformation, forward rebasing with
-private recovery, replica-scoped request identity with stable effect origins, and
-self-contained reversible records. Collaborative undo/redo of own groups is required;
-it is never an old inverse or a snapshot diff. Keep request identity, causal context,
-deterministic insertion ordering, and authoritative admission distinct. Do not add a
-vector-clock/multi-writer profile, consensus, or a production deployment system.
-
-The owner accepted the preceding v1 proposal except for preserving optional/null
-presence distinctions in agent output. Do not reintroduce tagged presence unions,
-tri-state agent values, or lexical-presence operations. Default application-facing
-normalization uses one effective value for equivalent optional/default spellings.
-Do not accidentally collapse `false`, `0`, or an empty string with null.
-
-Do not depend on access to old chats. Do not require private Docong files, the
-AnimaticML fork, a production server, or API keys to make progress on the core.
-When an optional reference is unavailable, record that limitation and continue.
+The agent interface uses effective optional values. Do not reintroduce lexical
+presence unions or collapse false, zero, and empty strings. Use public synthetic
+fixtures and supported repository tools. Missing access to a private consumer,
+paid provider or production system blocks only the check that needs it.
 
 ## Start an assignment
 
 Inspect current `main` and preserve unrelated changes. Use the existing Bun setup
 and lockfile. Identify the affected acceptance IDs and inspect their tests before
-changing behavior. Consult `REFERENCES.md` when legacy behavior is relevant.
+changing behavior. Use the legacy import rules in [Schemas](docs/schemas.md#legacy-compact-profiles).
 Resolve delegated technical decisions in the owning specification when they change a
 public contract, with short reasons and acceptance examples.
 
@@ -68,12 +58,12 @@ For each increment:
 - Implement the minimum coherent behavior, including error cases and diagnostics.
 - Run focused tests, then `bun run check:dev`; inspect failures rather than hiding them.
 - Remove superseded code, temporary adapters, unused exports, and dependencies.
-- Update the relevant SPEC decision or known limitation when needed, then continue.
+- Update the relevant behavioral contract or implementation inventory when needed, then continue.
 
 Keep passing prior cases. Convert minimized property-test failures to regression
-fixtures with a seed and explanation. Expected states come from SPEC, not snapshots
+fixtures with a seed and explanation. Expected states come from the behavioral specification, not snapshots
 blindly regenerated from the implementation. Never weaken an outcome solely to make
-CI green. A genuine ambiguity should be resolved explicitly in SPEC before coding
+CI green. A genuine ambiguity should be resolved explicitly in the behavioral specification before coding
 that behavior; do not manufacture a domain requirement absent from the handoff.
 
 Use real public API integration tests in addition to unit tests. Test imports of the
@@ -117,8 +107,8 @@ commands as a shortcut to a clean report.
 
 ## Acceptance test layout
 
-`ACCEPTANCE.md` lists 60 baseline IDs, the 54 revision families R01–R54, and the
-remediation families MR01–MR44 (`ML_COLLAB_REMEDIATION_ACCEPTANCE.md`) plus the
+The [acceptance inventory](docs/acceptance.md) lists 60 baseline IDs, the 54 revision families R01–R54, and the
+remediation families MR01–MR44 ([library acceptance](docs/acceptance-library.md)) plus the
 causal own-undo repair families MR45–MR46. Each ID has at
 least one real `test("C01 ...", () => { ... })`-style case using its literal ID prefix;
 the inventory guard recognizes all three. Keep the IDs. More tests for one ID
@@ -140,50 +130,12 @@ delivery, rejection, undo/redo, and reconnect run with fixed small seeds in norm
 `PROPERTY_SEED_START`, `PROPERTY_STEPS`). Keep minimized counterexamples as pinned
 regressions with their seed and explanation.
 
-## Library baseline milestones
+## Delivery evidence
 
-A. Codec, normalization, schema profile, diagnostics, and local-file round-trip.
-B. IDs, addressing, atomic application, identity-aware diff, and value/delta rules.
-C. Structural/text OT and its client/server protocol, including rich-text reshaping.
-D. Provider schema export/projections and optional live probes.
-E. Restricted visibility through homogeneous regions and an authoritative action.
-F. Runnable examples, actual runtime/package checks, hardening, and cleanup.
-G. OT revision v3 (done; see SPEC §18): reversible records, identity/context/origin
-contract, publication boundary, runtime adapters, grouping/coalescing, collaborative
-undo/redo, anchors/proposals, checkpoints/host contract, and R01–R54 evidence.
-H. Remediation (done; see SPEC §19): standard JSON Schema contract, lossless codec,
-identity-aware diff, honest provider exports, snapshot join and session restore, strict
-checkpoints, async host, async derived propagation, pair-matrix/generator/simulation/
-fault-injection OT evidence, pinned-Git consumption, and executed consumer docs.
-
-Use these milestones to locate the relevant contracts and evidence. The current
-assignment determines the work scope.
-
-## Library baseline acceptance
-
-The library baseline includes working source, tests, README/API usage, updated
-SPEC decisions, reproducible commands, synthetic fixtures, and runnable headless
-examples for rich text, numeric board edits, and a hidden-hand game. No polished UI
-is required. A minimal trusted HTML bootstrap is part of the container example, not
-a generic renderer framework.
-
-For library baseline acceptance, run `bun run check` from a clean dependency install. Integrate package/runtime checks
-into it when implemented. Run the larger property budget separately. Report exact
-commands, exit results, scenario coverage, runtime versions, known limitations, and
-provider live-probe status. Coverage percentages and fuzz seeds are evidence, not
-universal mathematical claims. Keep unavailable live tests visibly skipped.
-
-Before declaring library baseline acceptance, verify there is no baseline TODO/skip/focus,
-fake source entry, unused implementation path, no unreviewed suppressions, no missing required demo,
-and no dependency on server/history for local file opening. The owner selected
-Apache-2.0 and a public GitHub repository; npm publishing (removing `"private": true`)
-still needs a separate owner decision. The development remote is
-`AnimaticML/ml-collab-codec`. Keep the legacy reference repository read-only.
-
-## Consumer documentation lifecycle
-
-`docs/design/` and `docs/development/` are permanent documentation for
-applications developed using this repository's product. Keep them after implementation
-or setup; do not treat them as completed-task handoffs. Their quality recipes are
-consumer adoption recommendations, not automatic replacements for this repository's
-accepted quality and verification policy. See [documentation navigation](docs/README.md).
+Use the [verification guide](docs/verification.md) for the full gate, larger
+property budgets, and runtime evidence. Record commands, results, versions and
+unverified boundaries in the issue or delivery report. Keep status in PLANS.md
+and tasks in GitHub. Keep design and API documentation focused on durable target
+behavior, with examples reachable from docs/design.md. Preserve accepted consumer
+references, local offline use and real package/runtime checks. Apache-2.0 and the
+public GitHub repository are selected; npm publication needs separate authorization.

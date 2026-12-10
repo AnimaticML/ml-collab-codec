@@ -30,7 +30,7 @@ describe("R34 public API delivery and regression scope", () => {
     ])
       expect(consumer).toContain(workflow);
     // Old optional-undo exemptions cannot contradict the collaborative-undo tests.
-    for (const doc of ["SPEC.md", "ACCEPTANCE.md", "AGENTS.md", "README.md"]) {
+    for (const doc of ["docs/specification.md", "docs/acceptance.md", "AGENTS.md", "README.md"]) {
       const text = read(doc);
       expect({
         doc,

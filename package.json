@@ -22,6 +22,7 @@
     "dist",
     "README.md",
     "SPEC.md",
+    "docs",
     "LICENSE"
   ],
   "scripts": {

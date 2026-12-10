@@ -8,7 +8,7 @@ node examples/interview-composition.mjs
 node examples/tabletop-evolution.mjs
 ```
 
-## Static composition decision record
+## Static composition example
 
 The interview example assembles the `interview-world` and `animatic-camera` declarations
 into an `interview@1` host profile. Both use declaration and implementation version
@@ -75,7 +75,7 @@ same document authority admits edits to both the shared world and its occurrence
 Source and JSON exports carry content and dependency pins. Use checkpoints when the
 application also needs to preserve authority scope and history.
 
-## Live addition lifecycle decision record
+## Live addition lifecycle example
 
 The tabletop example starts with a running game at round 7 and a basic card. The host
 uses a stable `tabletop@1` storage profile that preserves extension data. A trusted
@@ -85,7 +85,7 @@ The pin contains a name, declaration version and implementation version. It carr
 no executable code. In this fixture the trusted entries are local JavaScript objects.
 A real host must give those pins immutable meaning and control who can install entries.
 
-| Lifecycle step                    | Decision and observed result                                                                                                                                                                                                                                                                                               |
+| Lifecycle step                    | Required behavior                                                                                                                                                                                                                                                                                                          |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Install and admit                 | Install `charge-card` declaration and implementation `1.0.0` in the authority and both client catalogs. The authority rejects a missing entry and an incompatible implementation. One accepted request records the pin and inserts `charge-1` with three charges.                                                          |
 | Keep editing                      | Bob prepares a title change on the old revision. It survives the addition. The JavaScript spend action resolves the exact module against the client's visible pin and persists the new charge count through a normal transaction. The authority validates the resulting state independently.                               |
@@ -93,16 +93,11 @@ A real host must give those pins immutable meaning and control who can install e
 | Save and reopen                   | The checkpoint preserves authority scope, revision and retained transitions. The host supplies the validator again on restore. Tagged source retains the pin, instance, charge count, round, title and original card. With the expected entry installed, a new client validates the snapshot and can spend another charge. |
 | Missing or incompatible on reopen | The storage profile can still read the pinned state and preserve unknown component data. The example blocks an editing session and the spend action when the required entry is missing or incompatible.                                                                                                                    |
 
-The bounded proof covers a single additive installation and a state-only domain action.
-The document stores pins and resulting values. Runtime catalogs, caches and transient
-simulation are rebuilt by the host. The example performs no external effects.
-Collaborative undo applies to admitted document changes. The owner must define
-compensation separately for any external effects.
+A versioned component installation stores pins and resulting values. The host
+provides the executable catalog and rebuilds derived runtime state. Undo
+applies to admitted document changes. The application defines compensation
+for any external effects.
 
-The application owner still needs to decide how gameplay state migrates between
-versions and what to do with dependent instances during replacement or removal.
-Shell owns trusted installation, catalog agreement across collaborators, and the
-loading and admission policy when a client lacks a version. The prototype uses
-explicitly synchronized in-process catalogs. It leaves production distribution,
-incompatible replacement and migration across existing history untested. The
-supported path uses current codec contracts and calls for no codec change.
+The host controls installation, compatibility and migration. It prevents removal
+that would leave dependent instances invalid, and preserves admitted data when
+an implementation is unavailable. See the [composition contract](proposals/proposal-world-runtime-composition-and-evolution.md).

@@ -1,15 +1,5 @@
 # Native templates: composition, inferred data, and semantic operations
 
-**Series:** `template-proposal-` · **Recorded:** 2026-11-26
-
-**Status:** owner-selected direction and implementation handoff. Implement the
-contracts and acceptance outcomes below; this is not a request to reconsider
-whether templates belong in the shared document foundation. Public API spelling,
-representation details, and implementation order within each phase are delegated.
-The proposed capabilities are not claims about the inspected implementation.
-
-See the [native template guide](../native-templates.md) for implemented APIs and runnable evidence.
-
 ## Purpose and boundaries
 
 Provide a reusable module in or immediately alongside this library for composing
@@ -26,38 +16,17 @@ switch. Producing an ordinary flattened document is an optional, target-specific
 export. An export may lose template information if its contract says so; it does
 not define the native lifecycle or silently replace the source.
 
-This handoff is self-contained. All examples are synthetic and specified below.
-Implementation must not require another application's repository, private files,
-a server, an agent session, or credentials. Keep the clean core headless and
+The examples use synthetic documents and public APIs. Local template editing
+requires no external application, server, agent session or credentials. Keep the clean core headless and
 platform-independent. Do not introduce a mandatory repository, renderer, execution
 runtime, or second collaboration engine.
 
-## Inspected baseline and extension boundary
+## Contract boundaries
 
-Baseline: commit `ac61985290b6a8ab4a392961d9cfe70bea5a348d`.
-Recheck the relevant contracts when implementation begins.
-
-| Already implemented                                                                                                                                         | Consequence for this work                                                                                                                         |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Document model and fragments](../documents.md): one schema identity/version and root, component trees, typed JSON properties, internal operational handles | A template can be document data; composition still needs a valid host schema and explicit placement rules.                                        |
-| [Schemas](../schemas.md): compiled profiles, allowed nesting, stable identities, definition/reference annotations, effective defaults                       | Reuse this type foundation. Existing schema validation does not implement inline parameter inference or template evaluation.                      |
-| [Operations](../operations.md): reversible primitives and builders; atomic application                                                                      | Compile semantic actions to ordinary changes where sufficient. A new user action does not imply a new OT primitive.                               |
-| [Collaboration](../collaboration.md): authority admission, additional validators and authorization, rebasing, own-group undo                                | Validators currently inspect a completed candidate and accept or reject it. A general consequence planner or autofix hook is not an existing API. |
-| [Runtime](../runtime.md): derived graphs, publication summaries, class projections                                                                          | Reuse dependency tracking for projections and inference; these facilities do not already provide template instances or writeback semantics.       |
-
-Preserve OT revision v3 and the current [integration contract](../design/codec-integration.md).
-In particular, retain one logical authority per document, frozen retry envelopes,
-stable effect origins, explicit conflicts, and current-context collaborative undo.
-The earlier [composition handoff](proposal-world-runtime-composition-and-evolution.md)
-already identifies static schema composition, ordinary semantic actions, and the
-separation of atomic admission from history grouping. Those mechanisms are the
-starting point, not grounds for inventing an incompatible action protocol.
-
-`editableCopy` preserves identities for editing the same document. It is not an
-instance-creation operation. `insertNode` allocates anonymous handles but uses
-explicit supplied IDs unchanged. New composition support must specify fresh
-occurrence identities, internal-reference remapping, and preserved external
-references; structural IDs and domain definition keys are distinct.
+Codec owns persisted definitions and occurrences, inference, projection, semantic
+planning, validation, and reversible editing. Applications own domain rules,
+presentation and explicit dependencies. Use [native template APIs](../native-templates.md),
+[document schemas](../schemas.md), and [collaboration admission](../collaboration.md).
 
 ## Persistent composition and typed interfaces
 
@@ -297,26 +266,20 @@ an interchangeable autofix. If C is protected, the whole action fails. If a
 concurrent edit makes the rebased result invalid, reject or explicitly replan;
 do not erase that edit or silently invent a new scheduling policy.
 
-## Implementation phases and acceptance
+## Acceptance
 
-Implement through the existing repository workflow. Record new behavioral cases
-in the canonical acceptance/specification documents before marking them complete.
+Use these public API scenarios as the [acceptance contract](../acceptance.md) for native templates.
 
-| Phase                                  | Required result and meaningful acceptance evidence                                                                                                                                                                                                                                                                                                                        |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. Native representation and interface | A synthetic document retains definition, occurrences, bindings, and partial data through tagged-source/JSON round trips. Fully filling it retains template elements. Author/fill/result projections use the same state. Open, edit, save, and reopen locally without history or a server.                                                                                 |
-| 2. Semantic paths and inference        | Example 1 passes with declaration order permutations; adding a property extends one object; labels do not merge entities. Conflicting carriers produce located diagnostics. One rename updates declarations, expressions, references, and data atomically and is undoable.                                                                                                |
-| 3. Composition and collections         | Example 2 passes with nested object, collection, variant, and fragment bindings. Reorder/insert/delete preserve surviving identities. Copy remaps internal references and preserves declared external ones. Validate incomplete results, invalid nesting, and missing dependencies explicitly.                                                                            |
-| 4. Semantic planning and history       | Example 3 passes through built public APIs and the real authority/client path. Failure leaves no accepted partial state; protected consequences reject the whole action. Check concurrent edits, stale plans including structurally valid candidates with stale action scope, duplicate delivery, own undo/redo, bounded rule failure, and absence of postcommit repairs. |
-| 5. Incremental integration             | Rebuild the derived model from persisted data, then verify targeted invalidation against that result. An unrelated edit does not reevaluate all bindings or clone the full document. Report representative fixtures, dependency fan-out, operation counts, timing, and remaining limits.                                                                                  |
+| Scenario                            | Required result and meaningful acceptance evidence                                                                                                                                                                                                                                                                                                                        |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Native representation and interface | A synthetic document retains definition, occurrences, bindings, and partial data through tagged-source/JSON round trips. Fully filling it retains template elements. Author/fill/result projections use the same state. Open, edit, save, and reopen locally without history or a server.                                                                                 |
+| Semantic paths and inference        | Example 1 passes with declaration order permutations; adding a property extends one object; labels do not merge entities. Conflicting carriers produce located diagnostics. One rename updates declarations, expressions, references, and data atomically and is undoable.                                                                                                |
+| Composition and collections         | Example 2 passes with nested object, collection, variant, and fragment bindings. Reorder/insert/delete preserve surviving identities. Copy remaps internal references and preserves declared external ones. Validate incomplete results, invalid nesting, and missing dependencies explicitly.                                                                            |
+| Semantic planning and history       | Example 3 passes through built public APIs and the real authority/client path. Failure leaves no accepted partial state; protected consequences reject the whole action. Check concurrent edits, stale plans including structurally valid candidates with stale action scope, duplicate delivery, own undo/redo, bounded rule failure, and absence of postcommit repairs. |
+| Incremental integration             | Rebuild the derived model from persisted data, then verify targeted invalidation against that result. An unrelated edit does not reevaluate all bindings or clone the full document. Report representative fixtures, dependency fan-out, operation counts, timing, and remaining limits.                                                                                  |
 
 Test required behavior, not a duplicated implementation algorithm. Include a
 headless non-text fixture and a text-bearing fixture using the same shared module.
 Keep the edit/test loop short with focused Bun tests and the existing development
 gate; run the required full checks before implementation delivery. Introduce no
 heavy dependency or universal framework merely to demonstrate these examples.
-
-Publish the implemented contract, version/dependency policy, diagnostics, runnable
-examples, and limits through the maintained guides. Lossy export, cross-document
-updates, and unavailable component implementations must have honest contracts.
-Do not substitute another research-only document for these implementation outcomes.

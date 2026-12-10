@@ -1,6 +1,6 @@
 # Installation
 
-The package is not published to a registry. Consume a pinned commit of the public
+Consume a pinned commit of the public
 repository <https://github.com/AnimaticML/ml-collab-codec> and build it once.
 
 ## Pinned checkout (recommended)
@@ -51,8 +51,8 @@ upgrade through the public package import, with Node, Bun, and TypeScript checks
 | Runtime    | Status                                                                      |
 | ---------- | --------------------------------------------------------------------------- |
 | Bun        | ≥ 1.2.5 (development and test runner)                                       |
-| Node       | ≥ 20.11 (CI tests the built runtime and packed consumer on 20.11.0)         |
-| Browsers   | the core has no DOM dependency; a manual Chromium check exists, not CI      |
+| Node       | ≥ 20.11 (including the packed consumer at the 20.11.0 floor)                |
+| Browsers   | ESM with ECMAScript built-ins; rendering and file access are host adapters  |
 | TypeScript | declarations checked with 5.9 under `strict` + `exactOptionalPropertyTypes` |
 
 The core uses only ECMAScript built-ins. File access (`src/adapters/file.ts`) and the

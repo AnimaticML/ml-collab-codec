@@ -158,7 +158,7 @@ attribution and omit the captured read values. Duplicate delivery receives the
 recorded decision. Undo and redo transform the accepted effects in current
 context. They do not rerun the policy.
 
-## Reproduction and measurements
+## Projection examples and cost
 
 After `bun run build`, run `node examples/native-templates.mjs`. The four scenarios
 exercise a text-bearing participant form, repeated cards, a schedule with a
@@ -166,17 +166,10 @@ protected and a stale consequence, and indexed evaluation against a cold rebuild
 The examples use the built public exports and the same authority and client as
 other consumers.
 
-On Node 24.22.3, a run with 163 rows, one field, and 160 dependent occurrences
-measured 3.8 ms for initial indexed projection, 0.32 ms for requesting all cached
-results after an unrelated edit, and 8.84 ms for rebuilding and comparing all
-results. These single-process timings exclude I/O. The counters measured one
-interface inference and 160 initial evaluations, zero additional evaluations
-for an unrelated edit, and one for a changed occurrence. Reordering two cards
-reused both projected item objects. The admission validator starts with one full
-scan. After that it uses affected rows and scans for dependents when a definition
-changes. Changing a shared definition can reevaluate its full fan-out. Walking a
-large repeating collection still takes linear time in its item count, even when
-each surviving item can reuse its cached result.
+The admission validator indexes affected rows. A shared definition edit can
+recompute its dependent projections. Walking all items in a repeating
+collection takes time proportional to its size even when surviving items
+reuse cached results. An unrelated edit does not reevaluate existing bindings.
 
 Use `CompositionIndex.projectItem(table, occurrenceId, ownerId)` for an editor
 pane keyed to one repeat item. It looks up the item by its stable owner ID and
